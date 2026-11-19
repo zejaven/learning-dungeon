@@ -1,0 +1,78 @@
+kind: practice
+order: 1
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The profile form that binds too far
+  ru: |-
+    Форма профиля, которая связывает лишнее
+statement:
+  en: |-
+    The profile page posts an HTML form with three fields: `displayName`, `email` and `address.city`. The controller binds it straight onto the `Customer` entity through `FormBinder`, which works like Spring's `WebDataBinder`: a parameter name is a dotted property path, and `address.city=Oslo` ends up as `getAddress().setCity("Oslo")`.
+
+    The team knew this was risky and configured field rules. A security review still reports:
+
+    1. A posted `creditLimit=1000000` raises the customer's credit limit. That field was added to `Customer` last month for the risk team.
+    2. `class.module.classLoader.defaultAssertionStatus=false` is refused, but `Class.module.classLoader.defaultAssertionStatus=false` reaches the JVM's class loader and calls a setter on it. So does `address.class.module.classLoader...`.
+    3. `address.street=...` changes the street. The street is changed only through the delivery-address flow, which has its own checks.
+
+    ```java
+    BindReport r = new FormBinder().bind(customer, Map.of(
+            "displayName", "Al",
+            "Class.module.classLoader.defaultAssertionStatus", "false"));
+    r.suppressed();   // expected [Class.module.classLoader.defaultAssertionStatus], got []
+    ```
+
+    Change the field rules of `FormBinder` so that the three form fields still bind and every other parameter ends up in `suppressed`. The path walking (`bind`, `apply`, `convert`) and `matches` are framework code: leave them as they are, and keep `Customer` and `Address` unchanged.
+  ru: |-
+    Страница профиля отправляет HTML-форму с тремя полями: `displayName`, `email` и `address.city`. Контроллер связывает её прямо с сущностью `Customer` через `FormBinder`, который работает как `WebDataBinder` из Spring: имя параметра — это путь к свойству через точку, и `address.city=Oslo` превращается в `getAddress().setCity("Oslo")`.
+
+    Команда знала, что это рискованно, и настроила правила полей. Ревью безопасности всё равно сообщает:
+
+    1. Отправленный `creditLimit=1000000` поднимает кредитный лимит клиента. Это поле добавили в `Customer` в прошлом месяце для риск-команды.
+    2. `class.module.classLoader.defaultAssertionStatus=false` отклоняется, но `Class.module.classLoader.defaultAssertionStatus=false` доходит до загрузчика классов JVM и вызывает на нём сеттер. Так же проходит `address.class.module.classLoader...`.
+    3. `address.street=...` меняет улицу. Улица меняется только через сценарий адреса доставки, у которого свои проверки.
+
+    ```java
+    BindReport r = new FormBinder().bind(customer, Map.of(
+            "displayName", "Al",
+            "Class.module.classLoader.defaultAssertionStatus", "false"));
+    r.suppressed();   // ожидалось [Class.module.classLoader.defaultAssertionStatus], получили []
+    ```
+
+    Измени правила полей в `FormBinder` так, чтобы три поля формы по-прежнему связывались, а любой другой параметр попадал в `suppressed`. Обход путей (`bind`, `apply`, `convert`) и `matches` — код фреймворка: оставь их как есть, `Customer` и `Address` тоже не меняй.
+hints:
+  - en: |-
+      The rules list what must be refused. Every complaint is a name nobody thought to put on that list. How many names can a client send, and how many does the form actually need?
+    ru: |-
+      Правила перечисляют то, что нужно отклонить. Каждая жалоба — имя, которое никто не догадался внести в этот список. Сколько имён может прислать клиент, и сколько из них реально нужно форме?
+  - en: |-
+      The walk calls `"get" + capitalize(segment)`, so `class` and `Class` are the same `getClass()`, and every object along the path, `Address` included, has `getClass()` too. A list of forbidden spellings has to predict all of them, plus every field added to the entity later.
+    ru: |-
+      Обход вызывает `"get" + capitalize(segment)`, поэтому `class` и `Class` — один и тот же `getClass()`, и у каждого объекта на пути, включая `Address`, тоже есть `getClass()`. Список запрещённых написаний должен предусмотреть их все, плюс каждое поле, которое потом добавят в сущность.
+  - en: |-
+      Turn the rule around: list the exact paths the form may set (`displayName`, `email`, `address.city`) and refuse everything else, the way `setAllowedFields` does. Do not allow `address.*`: a wildcard after an object reopens `address.class...` and `address.street`.
+    ru: |-
+      Переверни правило: перечисли ровно те пути, которые форма может задать (`displayName`, `email`, `address.city`), и отклоняй всё остальное, как делает `setAllowedFields`. Не разрешай `address.*`: шаблон после объекта снова открывает `address.class...` и `address.street`.
+debrief:
+  en: |-
+    Three findings, one cause: the binder was configured with a **denylist**.
+
+    - **Mass assignment.** Binding a request onto the entity lets the client set every property the entity has. `creditLimit` was added after the rules were written, so it was writable by default. A denylist is only as good as the memory of whoever adds the next field.
+    - **Path walking.** `WebDataBinder` walks dotted paths through getters and setters, and every object has `getClass()`. That is the Spring4Shell chain (CVE-2022-22965): on JDK 9+, `class.module.classLoader...` led from any bound object to Tomcat's `AccessLogValve`, which was reconfigured to write a JSP webshell. Here the walk reaches the application class loader and calls `setDefaultAssertionStatus`.
+    - **Why `class.*` was not enough.** The official same-day workaround needed four patterns, `class.*`, `Class.*`, `*.class.*`, `*.Class.*`: the binder resolves a capitalised name, and nested objects have `getClass()` too. Forgetting one is a bypass.
+
+    An allowlist (`setAllowedFields("displayName", "email", "address.city")` in a global `@InitBinder`) does not care about spellings, new entity fields or the next gadget path nobody has found yet. Keep it exact: `address.*` matches `address.class.module...` again.
+
+    In an interview: a DTO alone did not stop Spring4Shell, because a DTO has `getClass()` as well. The real fix was upgrading to Spring 5.3.18 / 5.2.20; binder rules were the stop-gap, and `setAllowedFields` never applies to `@RequestBody`, which Jackson binds.
+  ru: |-
+    Три замечания, одна причина: связывание было настроено **списком запретов**.
+
+    - **Mass assignment.** Связывание запроса прямо с сущностью позволяет клиенту задать любое её свойство. `creditLimit` добавили после того, как написали правила, поэтому он был доступен на запись по умолчанию. Список запретов надёжен ровно настолько, насколько о нём помнит тот, кто добавляет следующее поле.
+    - **Обход путей.** `WebDataBinder` проходит пути через точку по геттерам и сеттерам, а `getClass()` есть у любого объекта. Это цепочка Spring4Shell (CVE-2022-22965): на JDK 9+ `class.module.classLoader...` вела от любого связываемого объекта к `AccessLogValve` в Tomcat, который перенастраивали так, чтобы он записал JSP-вебшелл. Здесь обход доходит до загрузчика классов приложения и вызывает `setDefaultAssertionStatus`.
+    - **Почему `class.*` было мало.** Официальный обходной путь в день публикации требовал четырёх шаблонов: `class.*`, `Class.*`, `*.class.*`, `*.Class.*`. Binder понимает имя с заглавной буквы, а у вложенных объектов тоже есть `getClass()`. Забыл один — получил обход.
+
+    Список разрешений (`setAllowedFields("displayName", "email", "address.city")` в глобальном `@InitBinder`) не зависит от написаний, новых полей сущности и следующего пути к опасному объекту, который ещё никто не нашёл. Делай его точным: `address.*` снова пропускает `address.class.module...`.
+
+    На собеседовании: один DTO не спасал от Spring4Shell, потому что у DTO тоже есть `getClass()`. Настоящим исправлением было обновление до Spring 5.3.18 / 5.2.20; правила binder'а были временной мерой, а `setAllowedFields` вообще не действует на `@RequestBody`, который связывает Jackson.

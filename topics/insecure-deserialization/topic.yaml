@@ -1,0 +1,203 @@
+id: insecure-deserialization
+languages: [en, ru]
+title:
+  en: 'Insecure Deserialization: Gadget Chains, Jackson Typing and ObjectInputFilter'
+  ru: 'Небезопасная десериализация: цепочки гаджетов, типизация Jackson и ObjectInputFilter'
+category:
+  en: Security & Authentication
+  ru: Безопасность и аутентификация
+type: OTHER
+mode: trace
+aiProvider: claude
+aiModel: claude-opus-5-5
+categoryId: security
+difficulty: 3
+catalogId: plan-insecure-deserialization
+summary:
+  en: >
+    Deserialization is not parsing data into fields you chose. The stream picks
+    which classes to instantiate, and the JVM runs their code while it rebuilds
+    the graph: a class's own readObject, and whatever the JDK calls on the way,
+    like HashMap.readObject calling key.hashCode() for every key. An attacker
+    cannot send code, but they can send a graph of classes that already sit on
+    your classpath ("gadgets"), wired so those calls lead step by step to
+    Runtime.exec or a JNDI lookup. All of it happens inside readObject(), so the
+    cast that follows comes too late. Jackson has the same hole whenever the
+    JSON may name a class: default typing, or @JsonTypeInfo(use = CLASS) on a
+    broad type. The fixes all share one idea, which is to decide the set of
+    acceptable classes before anything is instantiated. In Java that means an
+    allowlisting ObjectInputFilter with limits. In Jackson it means logical
+    type names (Id.NAME + @JsonSubTypes) or a PolymorphicTypeValidator. Best of
+    all, do not accept native serialization from outside at all.
+  ru: >
+    Десериализация - это не разбор данных по полям, которые выбрали вы. Какие
+    классы создавать, решает поток, и JVM выполняет их код, пока восстанавливает
+    граф: собственный readObject класса и всё, что JDK вызывает по дороге,
+    например HashMap.readObject, который для каждого ключа вызывает key.hashCode().
+    Прислать код атакующий не может, но может прислать граф из классов, которые
+    уже лежат на вашем classpath («гаджетов»), связанных так, что эти вызовы шаг
+    за шагом доходят до Runtime.exec или JNDI-запроса. Всё это происходит внутри
+    readObject(), поэтому следующее за ним приведение типа опаздывает. У Jackson
+    та же дыра везде, где JSON может назвать класс: default typing или
+    @JsonTypeInfo(use = CLASS) на широком типе. У всех исправлений одна идея:
+    решить, какие классы допустимы, до того как что-либо создано. В Java это
+    ObjectInputFilter с белым списком и лимитами. В Jackson - логические имена
+    типов (Id.NAME + @JsonSubTypes) или PolymorphicTypeValidator. А лучше всего
+    вообще не принимать нативную сериализацию снаружи.
+primitives:
+  - BoxGroup
+  - LinkedNodes
+
+defaultExample: readobject-runs-first
+
+examples:
+  - id: readobject-runs-first
+    title:
+      en: 'readObject runs before you get the object'
+      ru: 'readObject работает до того, как вы получите объект'
+    file: 01-readobject-runs-first.java
+    explanation:
+      en: >
+        An honest invoice going through a real ObjectInputStream. Look at the
+        order of events: the stream resolves the class the bytes name, then
+        Invoice.readObject() runs, and only then does the caller get a
+        reference. The constructor never runs. For an object that arrives as
+        bytes, readObject is the constructor.
+      ru: >
+        Честный счёт проходит через настоящий ObjectInputStream. Посмотрите на
+        порядок событий: поток разрешает класс, который назвали байты, затем
+        выполняется Invoice.readObject(), и лишь потом вызывающий код получает
+        ссылку. Конструктор не вызывается вовсе. Для объекта, пришедшего
+        байтами, readObject и есть конструктор.
+  - id: gadget-chain
+    title:
+      en: 'A gadget chain, link by link'
+      ru: 'Цепочка гаджетов по звеньям'
+    file: 02-gadget-chain.java
+    explanation:
+      en: >
+        The attacker sends only data: a HashMap whose key is a library class
+        whose hashCode() calls a transformer, which calls a method by name. No
+        line of the server's code is involved. HashMap.readObject() re-hashes its
+        keys because that is how a HashMap is rebuilt, and the chain takes over
+        from there. It mirrors the Commons Collections chains; the final exec is
+        simulated.
+      ru: >
+        Атакующий присылает только данные: HashMap, ключ которого - библиотечный
+        класс, чей hashCode() вызывает трансформер, а тот вызывает метод по
+        имени. Ни одна строка кода сервера в этом не участвует.
+        HashMap.readObject() заново хеширует ключи, потому что так
+        восстанавливается HashMap, а дальше работает цепочка. Она повторяет
+        цепочки Commons Collections; финальный exec - симуляция.
+  - id: cast-is-too-late
+    title:
+      en: '(Invoice) ois.readObject() is too late'
+      ru: '(Invoice) ois.readObject() - слишком поздно'
+    file: 03-cast-is-too-late.java
+    explanation:
+      en: >
+        The endpoint "only accepts invoices" because it casts the result. The
+        cast does fail, but only after readObject() has built the whole graph
+        and the command has already run. Type checks on the result cannot
+        protect a deserializer. Only a check made while classes are being
+        resolved can.
+      ru: >
+        Эндпоинт «принимает только счета», потому что приводит результат к
+        Invoice. Приведение действительно падает, но только после того, как
+        readObject() построил весь граф и команда уже выполнилась. Проверка типа
+        результата не защищает десериализатор. Защищает только проверка в
+        момент разрешения классов.
+  - id: allowlist-filter
+    title:
+      en: 'ObjectInputFilter with an allowlist'
+      ru: 'ObjectInputFilter с белым списком'
+    file: 04-allowlist-filter.java
+    explanation:
+      en: >
+        A real JDK pattern filter ('Invoice;!*') on the stream. The legitimate
+        invoice passes. The gadget map is refused at java.util.HashMap, its
+        first class. That happens before any instance exists, so neither
+        HashMap.readObject nor any gadget gets to run.
+      ru: >
+        Настоящий фильтр JDK по шаблону ('Invoice;!*') на потоке. Честный счёт
+        проходит. Карта с гаджетами отклоняется на java.util.HashMap, своём
+        первом классе. Это происходит до создания хоть одного экземпляра, так что
+        ни HashMap.readObject, ни один гаджет не успевает выполниться.
+  - id: denylist-bypass
+    title:
+      en: 'A denylist chases yesterday''s gadget'
+      ru: 'Чёрный список гонится за вчерашним гаджетом'
+    file: 05-denylist-bypass.java
+    explanation:
+      en: >
+        The filter bans InvokerTransformer and has no '!*'. The old payload is
+        stopped. The next one reaches the same sink through
+        InstantiateTransformer, a class the rule never mentioned, which the
+        filter therefore reports as UNDECIDED and the stream lets through.
+        Without a final '!*' you only block the gadgets you already know about.
+      ru: >
+        Фильтр запрещает InvokerTransformer, а '!*' в нём нет. Старая нагрузка
+        остановлена. Следующая доходит до того же опасного вызова через
+        InstantiateTransformer - класс, о котором правило не упоминало, поэтому
+        фильтр отвечает UNDECIDED, и поток его пропускает. Без завершающего '!*'
+        вы блокируете только уже известные гаджеты.
+  - id: filter-limits
+    title:
+      en: 'Limits: maxarray and maxdepth'
+      ru: 'Лимиты: maxarray и maxdepth'
+    file: 06-limits.java
+    explanation:
+      en: >
+        Even an allowlisted class can be used for denial of service: a huge
+        array length, or nesting deep enough to overflow the stack. Limits in the
+        same filter pattern reject both. The array length is checked before the
+        array is allocated.
+      ru: >
+        Даже разрешённый класс годится для отказа в обслуживании: огромная длина
+        массива или вложенность, достаточная для переполнения стека. Лимиты в
+        том же шаблоне фильтра отклоняют и то и другое. Длина массива
+        проверяется до выделения памяти под него.
+  - id: jackson-default-typing
+    title:
+      en: 'Jackson default typing and the denylist race'
+      ru: 'Default typing в Jackson и гонка чёрных списков'
+    file: 07-jackson-default-typing.java
+    explanation:
+      en: >
+        With default typing, an Object property carries a class name chosen by
+        the JSON. jackson-databind's built-in denylist stops JdbcRowSetImpl.
+        HikariConfig is not on the list in this snapshot, so its setter does a
+        JNDI lookup to the attacker. A PolymorphicTypeValidator that allows only
+        com.shop. checks the name before the class is loaded and ends the race.
+        Jackson is simulated here.
+      ru: >
+        С default typing свойство типа Object несёт имя класса, выбранное
+        JSON-ом. Встроенный чёрный список jackson-databind останавливает
+        JdbcRowSetImpl. HikariConfig в этой версии списка нет, и его сеттер
+        делает JNDI-запрос к атакующему. PolymorphicTypeValidator, разрешающий
+        только com.shop., проверяет имя до загрузки класса и заканчивает гонку.
+        Jackson здесь симулирован.
+  - id: jsontypeinfo-class-vs-name
+    title:
+      en: '@JsonTypeInfo: Id.CLASS vs Id.NAME'
+      ru: '@JsonTypeInfo: Id.CLASS против Id.NAME'
+    file: 08-jsontypeinfo-class-vs-name.java
+    explanation:
+      en: >
+        The same attack against three annotations. use = CLASS on an Object
+        field accepts the gadget. use = CLASS on a Payment field rejects it,
+        because it is not a subtype. use = NAME with @JsonSubTypes treats a class
+        name as an unknown word and never loads anything, while a legitimate
+        'sbp' still binds.
+      ru: >
+        Одна и та же атака против трёх аннотаций. use = CLASS на поле типа
+        Object принимает гаджет. use = CLASS на поле типа Payment отклоняет его,
+        потому что это не подтип. use = NAME с @JsonSubTypes считает имя класса
+        незнакомым словом и ничего не загружает, а честный 'sbp' по-прежнему
+        привязывается.
+
+assistantExample:
+  en: 'e.g. Why does ObjectInputFilter stop a gadget chain when a cast after readObject() does not?'
+  ru: 'например: Почему ObjectInputFilter останавливает цепочку гаджетов, а приведение типа после readObject() - нет?'
+
+missionsFile: quiz.yaml

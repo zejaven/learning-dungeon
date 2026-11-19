@@ -1,0 +1,184 @@
+id: mass-assignment-data-exposure
+languages: [en, ru]
+title:
+  en: 'Mass Assignment, Excessive Data Exposure and Spring4Shell'
+  ru: 'Mass assignment, отдача лишних полей и Spring4Shell'
+category:
+  en: Security & Authentication
+  ru: Безопасность и аутентификация
+type: SPRING
+mode: trace
+aiProvider: claude
+aiModel: opus
+categoryId: security
+difficulty: 2
+catalogId: plan-mass-assignment
+summary:
+  en: >
+    OWASP API3 (Broken Object Property Level Authorization) is the field-level
+    half of access control, and it breaks in both directions. Inbound, mass
+    assignment: Jackson (@RequestBody) or WebDataBinder (@ModelAttribute) copies
+    whatever the client sends onto the object the controller takes, so binding
+    straight onto the entity lets the client set emailVerified or creditLimit.
+    FAIL_ON_UNKNOWN_PROPERTIES does not help there, because those fields are not
+    unknown — it only matters once the target is a DTO, where Spring Boot's
+    default (off) drops extra keys silently and "on" turns them into a 400.
+    Form binding walks property paths, which is how Spring4Shell
+    (CVE-2022-22965) went from getClass() through Class.getModule() to Tomcat's
+    ClassLoader and rewrote the access log into a JSP webshell: a DTO did not
+    stop it, upgrading to 5.3.18 and an @InitBinder setAllowedFields allowlist
+    did. Outbound, excessive data exposure: returning the entity serializes
+    passwordHash and internal scores, and @JsonIgnore is a denylist that misses
+    the next field added. The fix both ways is an explicit allowlist: request
+    and response DTOs.
+  ru: >
+    OWASP API3 (Broken Object Property Level Authorization) — это контроль
+    доступа на уровне полей, и он ломается в обе стороны. На входе — mass
+    assignment: Jackson (@RequestBody) или WebDataBinder (@ModelAttribute)
+    копирует всё, что прислал клиент, в объект, который принимает контроллер,
+    поэтому привязка прямо к сущности позволяет клиенту выставить emailVerified
+    или creditLimit. FAIL_ON_UNKNOWN_PROPERTIES тут не помогает: эти поля не
+    неизвестные. Он важен, только когда цель — DTO: по умолчанию в Spring Boot
+    (выключен) лишние ключи молча отбрасываются, а включённый превращает их в
+    400. Привязка формы ходит по путям свойств — так Spring4Shell
+    (CVE-2022-22965) прошёл от getClass() через Class.getModule() к ClassLoader
+    Tomcat и переписал журнал доступа в JSP-веб-шелл: DTO его не остановил, а
+    обновление до 5.3.18 и allowlist setAllowedFields в @InitBinder —
+    остановили. На выходе — отдача лишних полей: возврат сущности сериализует
+    passwordHash и внутренние оценки, а @JsonIgnore — это denylist, который
+    пропустит следующее добавленное поле. Исправление в обе стороны — явный
+    allowlist: DTO запроса и DTO ответа.
+
+# Visual primitives this topic's visualizer composes (frontend).
+primitives:
+  - BoxGroup
+
+defaultExample: entity-as-request-body
+
+examples:
+  - id: entity-as-request-body
+    title:
+      en: 'The entity as @RequestBody'
+      ru: 'Сущность как @RequestBody'
+    file: 01-entity-as-request-body.java
+    explanation:
+      en: >
+        The profile form only shows displayName and email, but the controller
+        takes the Customer entity, so Jackson fills every property the JSON
+        names — emailVerified and creditLimit included. Switching the parameter
+        to a request DTO with two fields makes the same body harmless: the extra
+        keys have nowhere to go.
+      ru: >
+        Форма профиля показывает только displayName и email, но контроллер
+        принимает сущность Customer, и Jackson заполняет каждое свойство,
+        которое назвал JSON, — включая emailVerified и creditLimit. Если
+        параметром сделать DTO запроса с двумя полями, то же тело становится
+        безвредным: лишним ключам просто некуда попасть.
+  - id: fail-on-unknown
+    title:
+      en: 'What FAIL_ON_UNKNOWN_PROPERTIES really does'
+      ru: 'Что на самом деле делает FAIL_ON_UNKNOWN_PROPERTIES'
+    file: 02-fail-on-unknown.java
+    explanation:
+      en: >
+        Turned on while the target is still the entity, it changes nothing:
+        creditLimit is a known property, so it is bound. Only with a DTO is the
+        key unknown — and then the setting picks between Spring Boot's default
+        (drop it silently) and a 400 for the whole request.
+      ru: >
+        Включённый при цели-сущности, он ничего не меняет: creditLimit —
+        известное свойство, и оно привязывается. Ключ становится неизвестным
+        только с DTO — и тогда настройка выбирает между поведением Spring Boot по
+        умолчанию (молча отбросить) и 400 для всего запроса.
+  - id: entity-in-response
+    title:
+      en: 'Excessive data exposure'
+      ru: 'Отдача лишних полей'
+    file: 03-entity-in-response.java
+    explanation:
+      en: >
+        Returning the entity sends passwordHash, riskScore and mfaSecret to the
+        browser; the UI not showing them is irrelevant. @JsonIgnore on the known
+        secrets still leaks mfaSecret, added later. A response DTO is an
+        allowlist, so a new field stays private by default.
+      ru: >
+        Возврат сущности отправляет в браузер passwordHash, riskScore и
+        mfaSecret; то, что UI их не показывает, не имеет значения. @JsonIgnore на
+        известных секретах всё равно пропускает mfaSecret, добавленный позже. DTO
+        ответа — это allowlist, и новое поле по умолчанию остаётся закрытым.
+  - id: form-binding-allowed-fields
+    title:
+      en: '@ModelAttribute and setAllowedFields'
+      ru: '@ModelAttribute и setAllowedFields'
+    file: 04-form-binding-allowed-fields.java
+    explanation:
+      en: >
+        Form and query parameters are bound by WebDataBinder, not Jackson: it
+        mass-assigns emailVerified onto the entity and ignores the unknown
+        nickname, whatever FAIL_ON_UNKNOWN_PROPERTIES says. An @InitBinder with
+        setAllowedFields drops every other parameter before it touches an
+        object.
+      ru: >
+        Параметры формы и запроса привязывает WebDataBinder, а не Jackson: он
+        через mass assignment выставляет emailVerified в сущности и игнорирует
+        неизвестный nickname, что бы ни говорил FAIL_ON_UNKNOWN_PROPERTIES.
+        @InitBinder с setAllowedFields отбрасывает все остальные параметры ещё до
+        того, как они коснутся объекта.
+  - id: spring4shell
+    title:
+      en: 'Spring4Shell: from getClass() to a webshell'
+      ru: 'Spring4Shell: от getClass() до веб-шелла'
+    file: 05-spring4shell.java
+    explanation:
+      en: >
+        CVE-2022-22965. The binder walks the dotted path through getClass(),
+        Class.getModule() (new in Java 9) and the web application's ClassLoader
+        to Tomcat's AccessLogValve, and sets its pattern, suffix and directory so
+        the access log is written as a .jsp in the web root. The form was bound
+        onto a DTO — every object has getClass(), so that did not help.
+      ru: >
+        CVE-2022-22965. Binder проходит по пути через точки: getClass(),
+        Class.getModule() (появился в Java 9) и ClassLoader веб-приложения до
+        AccessLogValve Tomcat, и выставляет его pattern, suffix и directory так,
+        что журнал доступа пишется как .jsp в веб-корень. Форма привязывалась к
+        DTO — но getClass() есть у любого объекта, так что это не помогло.
+  - id: denylist-vs-allowlist
+    title:
+      en: 'setDisallowedFields vs setAllowedFields'
+      ru: 'setDisallowedFields против setAllowedFields'
+    file: 06-denylist-vs-allowlist.java
+    explanation:
+      en: >
+        A denylist of "class.*" misses "Class.*", which the binder resolves to
+        the same property, so the webshell is written anyway — the reason the
+        official workaround listed four patterns. An allowlist of displayName and
+        email drops every spelling.
+      ru: >
+        Denylist "class.*" пропускает "Class.*", который binder разрешает в то же
+        свойство, и веб-шелл всё равно записывается — поэтому официальный
+        обходной путь перечислял четыре шаблона. Allowlist из displayName и email
+        отбрасывает любое написание.
+  - id: what-else-blocks-it
+    title:
+      en: 'Patch, JDK 8, JSON — and all of it together'
+      ru: 'Патч, JDK 8, JSON — и всё вместе'
+    file: 07-what-else-blocks-it.java
+    explanation:
+      en: >
+        Spring 5.3.18 lets the binder see only the name of a Class. JDK 8 has no
+        getModule(), and class.classLoader has been blocked since 2010 — which is
+        why the hole appeared only with Java 9. A JSON body never walks paths at
+        all. The secure API combines DTOs, FAIL_ON_UNKNOWN_PROPERTIES and an
+        allowlist.
+      ru: >
+        Spring 5.3.18 показывает binder'у у Class только имя. В JDK 8 нет
+        getModule(), а class.classLoader закрыт с 2010 года — поэтому дыра
+        появилась только с Java 9. JSON-тело вообще не ходит по путям. Безопасное
+        API сочетает DTO, FAIL_ON_UNKNOWN_PROPERTIES и allowlist.
+
+# Example question pre-filled as the Ask AI placeholder.
+assistantExample:
+  en: 'e.g. Why did binding the form onto a DTO not protect against Spring4Shell?'
+  ru: 'например: Почему привязка формы к DTO не защитила от Spring4Shell?'
+
+missionsFile: quiz.yaml

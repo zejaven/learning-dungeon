@@ -1,0 +1,82 @@
+kind: practice
+order: 1
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The payment type that came from the message
+  ru: |-
+    Тип платежа, пришедший из сообщения
+statement:
+  en: |-
+    The payment gateway receives messages that are already parsed into a flat map. `PaymentDecoder` turns one into a `Payment`. The `type` key says which kind of payment it is, and every other key goes to the setter of the same name:
+
+    ```java
+    Map<String, String> message = new LinkedHashMap<>();
+    message.put("type", "CardPayment");
+    message.put("amount", "1500");
+    message.put("last4", "4242");
+    PaymentDecoder.decode(message).describe();   // "card *4242 1500"
+    ```
+
+    Clients send exactly two types today, `CardPayment` and `SbpPayment`, and they must keep working as they are.
+
+    A security review sent three findings:
+
+    1. A message with no `type` key brings the gateway down with a `NullPointerException` instead of being rejected.
+    2. A message with `"type": "ReportJob"`, a class from a reporting library on the same classpath, is rejected with a `DecodeException`, but the library's log shows the job's static setup and its `setCommand("calc")` ran first.
+    3. A message with `"type": "LegacyPayment"`, a class from an old SDK that implements `Payment`, is accepted. Its `setDataSource("ldap://attacker/x")` opened a connection while the message was being decoded.
+
+    Fix `PaymentDecoder` so that the two real payment types still decode, and every other message is refused with a `DecodeException` before any code of a class outside this file runs. Keep the signature of `decode` and the classes `CardPayment` and `SbpPayment`.
+  ru: |-
+    Платёжный шлюз получает сообщения, уже разобранные в плоскую карту. `PaymentDecoder` превращает такую карту в `Payment`. Ключ `type` говорит, какой это платёж, а каждый остальной ключ уходит в одноимённый сеттер:
+
+    ```java
+    Map<String, String> message = new LinkedHashMap<>();
+    message.put("type", "CardPayment");
+    message.put("amount", "1500");
+    message.put("last4", "4242");
+    PaymentDecoder.decode(message).describe();   // "card *4242 1500"
+    ```
+
+    Сейчас клиенты присылают ровно два типа, `CardPayment` и `SbpPayment`, и они должны работать как раньше.
+
+    После проверки безопасности пришло три замечания:
+
+    1. Сообщение без ключа `type` роняет шлюз с `NullPointerException`, а не отклоняется.
+    2. Сообщение с `"type": "ReportJob"` (класс из библиотеки отчётов на том же classpath) отклоняется с `DecodeException`, но в логе библиотеки видно, что перед этим отработали статическая инициализация задачи и её `setCommand("calc")`.
+    3. Сообщение с `"type": "LegacyPayment"` (класс из старого SDK, реализующий `Payment`) принимается. Его `setDataSource("ldap://attacker/x")` открыл соединение прямо во время разбора сообщения.
+
+    Почини `PaymentDecoder` так, чтобы два настоящих типа платежей по-прежнему разбирались, а любое другое сообщение отклонялось с `DecodeException` раньше, чем выполнится хоть какой-то код класса не из этого файла. Сигнатуру `decode` и классы `CardPayment` и `SbpPayment` сохрани.
+hints:
+  - en: |-
+      In findings 2 and 3, who decides which class gets loaded and instantiated: your code or the sender? At which line does the library's code first run?
+    ru: |-
+      Кто в замечаниях 2 и 3 решает, какой класс будет загружен и создан: твой код или отправитель? На какой строке впервые выполняется код библиотеки?
+  - en: |-
+      `Class.forName(name)` initializes the class, so its static block runs before any check you put after it. Checking that the class implements `Payment` does not help either: a class from someone else's library can implement your interface, and then its setters run.
+    ru: |-
+      `Class.forName(name)` инициализирует класс, поэтому его статический блок выполняется раньше любой проверки после этой строки. Проверка, что класс реализует `Payment`, тоже не спасает: класс из чужой библиотеки может реализовать твой интерфейс, и тогда отработают его сеттеры.
+  - en: |-
+      Stop turning the string into a class at all. Keep a closed table from the two known names to their constructors (`Map<String, Supplier<Payment>>`), look the name up, and refuse a missing or unknown one before creating anything. Loading the class without initializing it and then checking the subtype still lets `LegacyPayment` through.
+    ru: |-
+      Перестань вообще превращать строку в класс. Заведи закрытую таблицу из двух известных имён в их конструкторы (`Map<String, Supplier<Payment>>`), ищи имя в ней и отклоняй отсутствующее или неизвестное до того, как что-либо создано. Загрузка класса без инициализации с последующей проверкой подтипа всё равно пропускает `LegacyPayment`.
+debrief:
+  en: |-
+    The decoder let the message name a class, which is exactly what Jackson does with default typing or `@JsonTypeInfo(use = Id.CLASS)` on a broad type. From then on the sender chooses which code runs:
+
+    - **Loading is running.** `Class.forName(name)` initializes the class, so static blocks run. Creating an instance runs its constructor, and binding the fields runs its setters in document order. Every check on the result (a cast, `instanceof`, a subtype test after loading) comes too late.
+    - **The setters are the gadgets.** In real attacks they are setters with side effects: `JdbcRowSetImpl.setAutoCommit` connects to `dataSourceName`, `HikariConfig.setMetricRegistry` does a JNDI lookup. Nothing in your code is wrong except that it called them.
+    - **A narrow base type is not a fix.** "Must implement `Payment`" is safe only while no class on the classpath implements it. Libraries and SDKs can implement your interfaces, and future versions of them can too.
+    - **Logical names from a closed table.** Map a fixed name to a fixed constructor. An unknown name is just a missing key: no class is resolved, nothing loads. In Jackson this is `@JsonTypeInfo(use = Id.NAME)` with `@JsonSubTypes`. When class names cannot be avoided, use an allowlisting `PolymorphicTypeValidator`, which checks the name before the class is loaded.
+
+    In an interview, say that plain `readValue(json, Concrete.class)` is safe because your code picks the type, and that the hole opens exactly when the input picks it. The `null` type is the edge case people forget: an unchecked lookup turns bad input into a crash instead of a rejection.
+  ru: |-
+    Декодер позволял сообщению назвать класс, ровно как Jackson с default typing или `@JsonTypeInfo(use = Id.CLASS)` на широком типе. С этого момента отправитель выбирает, какой код выполнится:
+
+    - **Загрузка — это выполнение.** `Class.forName(name)` инициализирует класс, и отрабатывают статические блоки. Создание экземпляра запускает конструктор, а заполнение полей вызывает сеттеры в порядке документа. Любая проверка результата (приведение типа, `instanceof`, проверка подтипа после загрузки) опаздывает.
+    - **Сеттеры и есть гаджеты.** В реальных атаках это сеттеры с побочными эффектами: `JdbcRowSetImpl.setAutoCommit` подключается к `dataSourceName`, `HikariConfig.setMetricRegistry` делает JNDI-lookup. В твоём коде ошибка только в том, что он их вызвал.
+    - **Узкий базовый тип не решает проблему.** «Должен реализовывать `Payment`» безопасно, только пока ни один класс на classpath его не реализует. Библиотеки и SDK могут реализовать твои интерфейсы, и их будущие версии тоже.
+    - **Логические имена из закрытой таблицы.** Сопоставь фиксированное имя фиксированному конструктору. Неизвестное имя — просто отсутствующий ключ: класс не ищется, ничего не загружается. В Jackson это `@JsonTypeInfo(use = Id.NAME)` с `@JsonSubTypes`. Если без имён классов не обойтись, нужен разрешающий `PolymorphicTypeValidator`, который проверяет имя до загрузки класса.
+
+    На собеседовании скажи, что обычный `readValue(json, Concrete.class)` безопасен, потому что тип выбирает твой код, а дыра появляется ровно тогда, когда тип выбирает вход. Тип `null` — пограничный случай, о котором забывают: непроверенный поиск превращает плохой вход в падение, а не в отказ.

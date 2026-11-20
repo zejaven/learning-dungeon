@@ -182,6 +182,11 @@ public class AiCliService {
         return resolvedModels.getOrDefault(modelKey(cfg.id(), configured), configured);
     }
 
+    /** The model as configured (possibly an alias), which is what the CLI is given. */
+    public String configuredModelFor(String providerId, AiTask task) {
+        return configuredModel(config(providerId), task);
+    }
+
     /** Model name passed to the CLI: always as configured, so aliases stay aliases. */
     private static String configuredModel(ProviderConfig cfg, AiTask task) {
         return task.needsStrongModel() ? cfg.generateModel() : cfg.assistantModel();
@@ -192,7 +197,9 @@ public class AiCliService {
     }
 
     private void rememberResolvedModel(Invocation invocation, String reported) {
-        if (reported == null || reported.isBlank()) {
+        // "<synthetic>" marks a message the CLI made up itself (an API error, a
+        // usage-limit notice), not a model; caching it wrote it into aiModel.
+        if (reported == null || reported.isBlank() || reported.trim().startsWith("<")) {
             return;
         }
         resolvedModels.put(modelKey(invocation.config().id(), invocation.model()), reported.trim());

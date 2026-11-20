@@ -17,6 +17,7 @@ import com.interviewlearning.generation.AtomsPromptBuilder;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
+import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.NewTopicDirs;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
@@ -82,6 +83,7 @@ public class BulkGenerationService {
 
     private final RepoPaths repoPaths;
     private final GitAutoCommit autoCommit;
+    private final ModelStamp modelStamp;
 
     public BulkGenerationService(GenerationService generation,
                                  UsageService usage,
@@ -91,7 +93,9 @@ public class BulkGenerationService {
                                  CodeTaskGenerator taskGenerator,
                                  LessonGenerator lessonGenerator,
                                  RepoPaths repoPaths,
-                                 GitAutoCommit autoCommit) {
+                                 GitAutoCommit autoCommit,
+                                 ModelStamp modelStamp) {
+        this.modelStamp = modelStamp;
         this.repoPaths = repoPaths;
         this.autoCommit = autoCommit;
         this.taskGenerator = taskGenerator;
@@ -391,7 +395,8 @@ public class BulkGenerationService {
                 String key = "catalog:" + catalogId;
                 NewTopicDirs dirs = NewTopicDirs.snapshot(repoPaths.topicsDir(), key, generation::runningKeys);
                 return generation.startOrGet(key, run.provider, prompt, AiTask.GENERATE_TOPIC,
-                        dirs::deleteAdded, autoCommit.afterTopicRun(dirs));
+                        dirs::deleteAdded,
+                        modelStamp.afterTopicRun(dirs, run.provider, autoCommit.afterTopicRun(dirs)));
             }
             TopicDetail topic = topics.getTopic(item.spec.id()).orElse(null);
             if (topic == null) {

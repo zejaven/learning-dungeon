@@ -6,6 +6,7 @@ import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
+import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.TasksPromptBuilder;
 import com.interviewlearning.lesson.LearningAtomsRepository;
 import com.interviewlearning.lesson.LessonDtos.Atom;
@@ -51,11 +52,13 @@ public class CodeTaskGenerator {
     private final LearningAtomsRepository atoms;
     private final RepoPaths repoPaths;
     private final GitAutoCommit autoCommit;
+    private final ModelStamp modelStamp;
 
     public CodeTaskGenerator(GenerationService generation, TasksPromptBuilder prompts, CodeTaskRepository tasks,
                              CodeTaskValidator validator, LearningAtomsRepository atoms, RepoPaths repoPaths,
-                             GitAutoCommit autoCommit) {
+                             GitAutoCommit autoCommit, ModelStamp modelStamp) {
         this.autoCommit = autoCommit;
+        this.modelStamp = modelStamp;
         this.generation = generation;
         this.prompts = prompts;
         this.tasks = tasks;
@@ -121,7 +124,7 @@ public class CodeTaskGenerator {
             if (steps.cancelled()) {
                 throw new IllegalStateException("Stopped; nothing was added.");
             }
-            return promote(topic.id(), draft, problems);
+            return promote(topic.id(), provider, draft, problems);
         } finally {
             deleteRecursively(draft);
         }
@@ -156,7 +159,8 @@ public class CodeTaskGenerator {
         return problems;
     }
 
-    private String promote(String topicId, Path draft, Map<String, List<String>> problems) throws IOException {
+    private String promote(String topicId, String provider, Path draft, Map<String, List<String>> problems)
+            throws IOException {
         Path target = tasks.tasksDir(topicId);
         List<String> added = new ArrayList<>();
         for (Path dir : taskDirs(draft)) {
@@ -170,6 +174,8 @@ public class CodeTaskGenerator {
         }
         String dropped = problems.isEmpty() ? "" : " Dropped " + problems.size() + ": " + summary(problems) + ".";
         if (!added.isEmpty()) {
+            modelStamp.apply(provider, AiTask.GENERATE_TASKS,
+                    added.stream().map(id -> target.resolve(id).resolve("task.yaml")).toList());
             Files.deleteIfExists(target.resolve(NONE_FILE)); // a topic with tasks is no longer "none"
             return "Added " + added.size() + " task(s): " + String.join(", ", added) + "." + dropped;
         }

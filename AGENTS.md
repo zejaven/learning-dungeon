@@ -896,6 +896,12 @@ CLI reports (`system`/`init` and `assistant` stream events) under that alias;
 `modelFor(...)` returns the cached id when known, which is what lands in
 `aiModel` of generated `topic.yaml` / `learning-atoms.json` / theory versions.
 Do not re-pin these to exact model ids.
+The cache is empty until the first run after a restart reports a model, so that
+run's prompt still names the alias; `generation/ModelStamp` rewrites an `aiModel`
+equal to the configured alias in the files the run wrote (topic.yaml, the lesson,
+promoted task.yaml) once the run is over. It never touches what the CLI is
+given. Pseudo-models such as `<synthetic>` (CLI-made error messages) are not
+cached.
 
 Topic generation is intentionally constrained by `prompts/add-topic.md`. Do not
 loosen the contract unless you also update tests and the app logic that relies on

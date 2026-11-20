@@ -8,6 +8,7 @@ import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
+import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.lesson.verify.SnippetCheck;
 import com.interviewlearning.lesson.verify.SnippetFixPrompt;
 import com.interviewlearning.runner.JavaCodeRunner;
@@ -51,10 +52,12 @@ public class LessonGenerator {
     private final RepoPaths repoPaths;
     private final ObjectMapper mapper;
     private final GitAutoCommit autoCommit;
+    private final ModelStamp modelStamp;
 
     public LessonGenerator(GenerationService generation, JavaCodeRunner runner, RepoPaths repoPaths,
-                           ObjectMapper mapper, GitAutoCommit autoCommit) {
+                           ObjectMapper mapper, GitAutoCommit autoCommit, ModelStamp modelStamp) {
         this.autoCommit = autoCommit;
+        this.modelStamp = modelStamp;
         this.generation = generation;
         this.runner = runner;
         this.repoPaths = repoPaths;
@@ -70,7 +73,10 @@ public class LessonGenerator {
         Path file = repoPaths.topicsDir().resolve(topicId).resolve("learning-atoms.json");
         return generation.startJob(key(topicId), provider, AiTask.GENERATE_ATOMS,
                 steps -> run(topicId, prompt, steps),
-                () -> autoCommit.commitPaths("generate the " + topicId + " lesson", file));
+                () -> {
+                    modelStamp.apply(provider, AiTask.GENERATE_ATOMS, List.of(file));
+                    return autoCommit.commitPaths("generate the " + topicId + " lesson", file);
+                });
     }
 
     String run(String topicId, String prompt, GenerationService.Steps steps) throws IOException {

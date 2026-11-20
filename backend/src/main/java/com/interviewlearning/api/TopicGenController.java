@@ -5,6 +5,7 @@ import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
+import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.NewTopicDirs;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
@@ -35,9 +36,11 @@ public class TopicGenController {
     private final TopicPromptBuilder prompts;
     private final RepoPaths repoPaths;
     private final GitAutoCommit autoCommit;
+    private final ModelStamp modelStamp;
 
     public TopicGenController(GenerationService generation, TopicPromptBuilder prompts, RepoPaths repoPaths,
-                              GitAutoCommit autoCommit) {
+                              GitAutoCommit autoCommit, ModelStamp modelStamp) {
+        this.modelStamp = modelStamp;
         this.generation = generation;
         this.prompts = prompts;
         this.repoPaths = repoPaths;
@@ -77,7 +80,8 @@ public class TopicGenController {
                 request.provider(), request.languages(), domainId, request.note()));
         NewTopicDirs dirs = NewTopicDirs.snapshot(repoPaths.topicsDir(), key, generation::runningKeys);
         GenerationTask task = generation.startOrGet(key, request.provider(), prompt, AiTask.GENERATE_TOPIC,
-                dirs::deleteAdded, autoCommit.afterTopicRun(dirs));
+                dirs::deleteAdded,
+                modelStamp.afterTopicRun(dirs, request.provider(), autoCommit.afterTopicRun(dirs)));
         return Map.of("taskId", task.id(), "key", task.key(), "status", task.status());
     }
 

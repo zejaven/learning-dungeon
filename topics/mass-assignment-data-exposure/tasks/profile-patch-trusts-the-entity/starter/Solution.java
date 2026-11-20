@@ -1,10 +1,13 @@
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.BeanWrapperImpl;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,9 +19,12 @@ import java.beans.PropertyDescriptor;
 import java.util.Arrays;
 
 /** A row of the users table. */
+@Entity
+@Table(name = "users")
 @Getter
 @Setter
 class User {
+    @Id
     private Long id;
     private String email;
     private String displayName;
@@ -26,28 +32,7 @@ class User {
     private String passwordHash;
 }
 
-@RequiredArgsConstructor
-class UserRepository {
-    private final JdbcTemplate jdbc;
-
-    User find(long id) {
-        return jdbc.queryForObject(
-                "select id, email, display_name, role, password_hash from users where id = ?",
-                (rs, n) -> {
-                    User u = new User();
-                    u.setId(rs.getLong("id"));
-                    u.setEmail(rs.getString("email"));
-                    u.setDisplayName(rs.getString("display_name"));
-                    u.setRole(rs.getString("role"));
-                    u.setPasswordHash(rs.getString("password_hash"));
-                    return u;
-                }, id);
-    }
-
-    void save(User u) {
-        jdbc.update("update users set email = ?, display_name = ?, role = ?, password_hash = ? where id = ?",
-                u.getEmail(), u.getDisplayName(), u.getRole(), u.getPasswordHash(), u.getId());
-    }
+interface UserRepository extends JpaRepository<User, Long> {
 }
 
 /** The user's own profile: read it, and change the email or the display name. */
@@ -59,12 +44,12 @@ class ProfileController {
 
     @GetMapping("/{id}")
     User get(@PathVariable long id) {
-        return users.find(id);
+        return users.findById(id).orElseThrow();
     }
 
     @PatchMapping("/{id}")
     User update(@PathVariable long id, @RequestBody User patch) {
-        User user = users.find(id);
+        User user = users.findById(id).orElseThrow();
         BeanUtils.copyProperties(patch, user, absentProperties(patch));
         users.save(user);
         return user;

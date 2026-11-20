@@ -1,10 +1,13 @@
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,9 +16,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** A row of the users table. */
+@Entity
+@Table(name = "users")
 @Getter
 @Setter
 class User {
+    @Id
     private Long id;
     private String email;
     private String displayName;
@@ -23,28 +29,7 @@ class User {
     private String passwordHash;
 }
 
-@RequiredArgsConstructor
-class UserRepository {
-    private final JdbcTemplate jdbc;
-
-    User find(long id) {
-        return jdbc.queryForObject(
-                "select id, email, display_name, role, password_hash from users where id = ?",
-                (rs, n) -> {
-                    User u = new User();
-                    u.setId(rs.getLong("id"));
-                    u.setEmail(rs.getString("email"));
-                    u.setDisplayName(rs.getString("display_name"));
-                    u.setRole(rs.getString("role"));
-                    u.setPasswordHash(rs.getString("password_hash"));
-                    return u;
-                }, id);
-    }
-
-    void save(User u) {
-        jdbc.update("update users set email = ?, display_name = ?, role = ?, password_hash = ? where id = ?",
-                u.getEmail(), u.getDisplayName(), u.getRole(), u.getPasswordHash(), u.getId());
-    }
+interface UserRepository extends JpaRepository<User, Long> {
 }
 
 /** What a user may change about their own profile; nothing else binds. */
@@ -60,12 +45,12 @@ class ProfileController {
 
     @GetMapping("/{id}")
     User get(@PathVariable long id) {
-        return users.find(id);
+        return users.findById(id).orElseThrow();
     }
 
     @PatchMapping("/{id}")
     User update(@PathVariable long id, @Valid @RequestBody ProfileUpdate patch) {
-        User user = users.find(id);
+        User user = users.findById(id).orElseThrow();
         if (patch.email() != null) {
             user.setEmail(patch.email());
         }

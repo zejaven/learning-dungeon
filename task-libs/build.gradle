@@ -1,13 +1,15 @@
 // The libraries a code task may use: the jars land in task-libs/build/libs/ and
 // JavaCodeRunner puts them on the sandbox classpath next to visual-runtime, so
-// tasks run against the real Spring MVC, Jackson, Bean Validation and H2
-// instead of hand-rolled imitations of them. No sources here.
+// tasks run against the real Spring MVC, Spring Data JPA, Jackson, Bean
+// Validation and H2 instead of hand-rolled imitations of them. The only source
+// here is taskkit.TaskApp, the harness side of a Spring Data task: it starts the
+// Hibernate and Spring Data wiring that Spring Boot would otherwise configure.
 //
 // Versions follow the Spring Boot BOM the backend uses, so a task behaves like
 // the Spring the learner works with.
 
 plugins {
-    id 'base'
+    id 'java-library'
     id 'io.spring.dependency-management' version '1.1.6'
 }
 
@@ -21,11 +23,22 @@ dependencyManagement {
     }
 }
 
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
 configurations {
     taskLibs {
         canBeConsumed = false
         canBeResolved = true
     }
+    compileOnly.extendsFrom taskLibs
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 dependencies {
@@ -41,14 +54,29 @@ dependencies {
     // Storage that is real but disposable: JdbcTemplate over in-memory H2.
     taskLibs 'org.springframework:spring-jdbc'
     taskLibs 'com.h2database:h2'
+    // Entities and repositories as a Spring team writes them: @Entity mapped by
+    // Hibernate, interfaces extending JpaRepository, @Transactional services.
+    taskLibs 'org.springframework.data:spring-data-jpa'
+    taskLibs 'org.hibernate.orm:hibernate-core'
+    // Spring Data logs through SLF4J: route it into JUL, which the sandbox
+    // silences, instead of SLF4J's "no providers" warning in the learner's output.
+    taskLibs 'org.slf4j:slf4j-jdk14'
     // Compile-time only: JavaCodeRunner runs it as the annotation processor when a
     // source imports lombok, so tasks can drop hand-written getters and constructors.
     taskLibs 'org.projectlombok:lombok'
 }
 
+// build/libs belongs to syncTaskLibs (a Sync deletes what it did not copy), so
+// the taskkit jar is built elsewhere and copied in with the libraries.
+jar {
+    archiveBaseName = 'taskkit'
+    destinationDirectory = layout.buildDirectory.dir('kit')
+}
+
 tasks.register('syncTaskLibs', Sync) {
     description = 'Copies the code-task libraries into build/libs for the sandbox classpath.'
     from configurations.taskLibs
+    from tasks.named('jar')
     into layout.buildDirectory.dir('libs')
 }
 

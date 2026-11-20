@@ -161,19 +161,26 @@ not replace the old workspace (`#/q/<id>/practice`) and do not enter the review
 pool.
 
 Tasks run against the real stack, not imitations of it. Besides visual-runtime,
-the child JVM's classpath holds the jars of `task-libs/` (a source-less Gradle
-project on the backend's Spring Boot BOM; `:task-libs:syncTaskLibs` copies them
-to `task-libs/build/libs`, which `RepoPaths.taskLibJars` reads): Spring MVC with
+the child JVM's classpath holds the jars of `task-libs/` (a Gradle project on
+the backend's Spring Boot BOM; `:task-libs:syncTaskLibs` copies them to
+`task-libs/build/libs`, which `RepoPaths.taskLibJars` reads): Spring MVC with
 spring-test's `MockMvc`, Jackson, Bean Validation (Hibernate Validator), Spring
-JDBC and H2. A harness drives a `@RestController` through
-`MockMvcBuilders.standaloneSetup` (no application context, no Boot, no JPA) over
-an in-memory H2 table, and the prompt forbids home-made annotations, JSON
-writers and `Map` repositories. That is why `JavaCodeRunner` compiles with
-`-parameters` (Spring MVC needs it for unnamed `@PathVariable`s) and runs the
-child with a JUL config that silences Spring's INFO/WARNING lines, which would
-otherwise land in the learner's output. A task run has its own limits
+Data JPA with Hibernate, Spring JDBC, H2, and SLF4J routed into JUL. The
+project's one source is `taskkit.TaskApp`, the harness side of a task: there
+is no Boot, so it does by hand what auto-configuration would (H2 data source,
+Hibernate with Boot's `CamelCaseToUnderscoresNamingStrategy`, Spring Data
+repositories, `@EnableTransactionManagement`, the learner's classes as beans)
+for the classes the harness lists — the default package cannot be scanned —
+and `app.mvc()` is `MockMvcBuilders.standaloneSetup` over its controllers. The
+learner's code is an `@Entity`, a `JpaRepository` and a `@RestController`; the
+harness creates the schema itself (Hibernate creates nothing) and checks rows
+through `app.jdbc()`. The prompt forbids home-made annotations, JSON writers and
+`Map` repositories. That is why `JavaCodeRunner` compiles with `-parameters`
+(Spring MVC needs it for unnamed `@PathVariable`s) and runs the child with a
+JUL config that silences Spring's and Hibernate's INFO/WARNING lines, which
+would otherwise land in the learner's output. A task run has its own limits
 (`app.code-tasks.*`, 15 s and 256 MB; a cold MockMvc + H2 run measured about
-1.5 s), and `TestKit.run(ms, ...)` raises the 1 s per-case limit (capped at
+1.5 s, 3.3 s with Hibernate), and `TestKit.run(ms, ...)` raises the 1 s per-case limit (capped at
 10 s) for the first request that loads Spring's classes. Adding a library is a
 line in `task-libs/build.gradle`, plus a line in the prompt's list. Lombok is
 one of the task libraries: `JavaCodeRunner` keeps annotation processing off

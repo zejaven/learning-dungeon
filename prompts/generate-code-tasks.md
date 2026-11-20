@@ -56,9 +56,9 @@ Read both, including their `wrong/` folders, and
 - `topics/hashmap/tasks/ledger-loses-stock/`: a final task. Four complaints,
   four rules of the topic, one class to fix.
 - `topics/mass-assignment-data-exposure/tasks/profile-patch-trusts-the-entity/`:
-  a practice task on the real Spring stack. A `@RestController` over
-  `JdbcTemplate` and H2, tested through `MockMvc`. Read it before writing any
-  task that involves Spring, Jackson, validation or storage.
+  a practice task on the real Spring stack. An `@Entity` with a Spring Data
+  repository over H2 and a `@RestController`, tested through `MockMvc`. Read it
+  before writing any task that involves Spring, Jackson, validation or storage.
 
 The bar:
 
@@ -133,10 +133,16 @@ the versions of Spring Boot 3.3:
 - **Jackson** (`jackson-databind`, `jackson-annotations`,
   `jackson-datatype-jsr310`).
 - **Bean Validation** (`jakarta.validation` with Hibernate Validator).
+- **Spring Data JPA** with **Hibernate** 6: `@Entity`, `JpaRepository`,
+  derived and `@Query` methods, `@Transactional`.
 - **Spring JDBC** (`JdbcTemplate`, `NamedParameterJdbcTemplate`,
-  `DriverManagerDataSource`, `TransactionTemplate`) and the **H2** database.
+  `TransactionTemplate`) and the **H2** database.
+- **`taskkit.TaskApp`**, for the harness only: it starts what Spring Boot's
+  auto-configuration would (data source, Hibernate, Spring Data repositories,
+  transactions, the learner's beans) without Boot.
 
-There is no Spring Boot, no application context and no JPA.
+There is no Spring Boot: no `@SpringBootApplication`, no `application.yml`, no
+component scanning. The harness names the classes that make up the application.
 
 When a task involves something one of these libraries does, the code uses that
 library. Never write an imitation of a framework or library class: no
@@ -152,30 +158,49 @@ How the pieces fit, as in the reference task:
 
 ```java
 // harness/Main.java, in main(), BEFORE TestKit.run:
-JdbcTemplate jdbc = new JdbcTemplate(
-        new DriverManagerDataSource("jdbc:h2:mem:<task-id>;DB_CLOSE_DELAY=-1"));
-jdbc.execute("create table ...");
-MockMvc mvc = MockMvcBuilders.standaloneSetup(new OrderController(new OrderRepository(jdbc))).build();
+TaskApp app = TaskApp.start("<task-id>",
+        "create table orders (id bigint auto_increment primary key, sku varchar(20), "
+                + "unit_price numeric(10,2))",          // several statements: separate with ;
+        Order.class, OrderRepository.class, OrderService.class, OrderController.class);
+JdbcTemplate jdbc = app.jdbc();   // the same database, for resetting and checking rows
+MockMvc mvc = app.mvc();          // every @Controller/@RestController and @ControllerAdvice given
 
 // in a case:
+jdbc.update("delete from orders");
 MockHttpServletResponse r = mvc.perform(post("/orders")
         .contentType(MediaType.APPLICATION_JSON).content("{\"sku\":\"A-1\"}"))
         .andReturn().getResponse();
 return List.of(r.getStatus(), jdbc.queryForObject("select count(*) from orders", Integer.class));
 ```
 
-- `standaloneSetup` gives the controller the real `DispatcherServlet`, argument
-  resolution, data binding (`@RequestBody`, `@ModelAttribute`, `@InitBinder`),
-  `@Valid` with Hibernate Validator, exception resolution (400 for a failed
-  validation or unreadable body) and Jackson configured like Spring Boot's
-  (`FAIL_ON_UNKNOWN_PROPERTIES` off). Use it whenever there is an HTTP surface.
-- Storage is H2 through `JdbcTemplate`. The harness creates the schema once and
-  each case resets the rows it needs. The repository the learner sees is a small
-  class over `JdbcTemplate`.
-- Build `MockMvc`, `ObjectMapper` and the database in `main`, before the cases,
-  and call `TestKit.run(5000, ...)` instead of `TestKit.run(...)`: the first
-  request still loads Spring's classes, which can take longer than the default
-  1 second limit per case. A cold run of such a harness takes about 1.5 seconds.
+- `TaskApp.start` sorts the classes it is given: an `@Entity` is mapped by
+  Hibernate, an interface extending `JpaRepository` (or any Spring Data
+  `Repository`) gets its implementation from Spring Data, and every other class
+  becomes a bean with its constructor dependencies injected and
+  `@Transactional` applied, as in a Boot application. `app.bean(Type.class)`
+  returns one (to call a service directly), `app.tx()` is a
+  `TransactionTemplate`. Hibernate creates no tables: the schema is the
+  harness's, and column names follow Spring Boot's naming
+  (`unitPrice` → `unit_price`, the table from `@Table(name = ...)`).
+- `app.mvc()` is `MockMvcBuilders.standaloneSetup` over the controllers: the real
+  `DispatcherServlet`, argument resolution, data binding (`@RequestBody`,
+  `@ModelAttribute`, `@InitBinder`), `@Valid` with Hibernate Validator,
+  exception resolution (400 for a failed validation or unreadable body) and
+  Jackson configured like Spring Boot's (`FAIL_ON_UNKNOWN_PROPERTIES` off). Use
+  it whenever there is an HTTP surface. A task with no Spring beans at all
+  (only Jackson, say) needs no `TaskApp`: build an `ObjectMapper` or
+  `MockMvcBuilders.standaloneSetup(new Controller(...))` directly.
+- Storage is H2. The learner's code reaches it the way a Spring team's does: an
+  `@Entity` and a Spring Data repository interface. Use a hand-written class
+  over `JdbcTemplate` only when the task is about the SQL itself. The harness
+  checks what was stored with plain SQL through `app.jdbc()`, not through the
+  learner's repository, so a wrong mapping cannot hide a wrong result, and each
+  case resets the rows it needs.
+- Build the application in `main`, before the cases, and call
+  `TestKit.run(5000, ...)` instead of `TestKit.run(...)`: the first request
+  still loads Spring's classes, which can take longer than the default 1 second
+  limit per case. A cold run with Hibernate takes about 3.5 seconds, about 1.5
+  without it.
 - Return status codes, column values, sorted JSON field names or small
   `List.of(...)` from the cases. Never return a raw response body that holds
   generated ids or timestamps.
@@ -189,15 +214,16 @@ file imports `lombok.*`, and the learner may use it in their solution as well.
 Write the code the way a modern Spring codebase looks, not as a textbook:
 
 - A mutable class with getters and setters (an entity, a form-backing bean)
-  gets `@Getter @Setter` on the class instead of hand-written accessors.
+  gets `@Getter @Setter` on the class instead of hand-written accessors. An
+  entity keeps the no-argument constructor Hibernate needs.
 - A controller, service or repository with `final` dependencies gets
-  `@RequiredArgsConstructor` instead of a hand-written constructor. The harness
-  still calls that constructor (`new OrderController(repository)`).
+  `@RequiredArgsConstructor` instead of a hand-written constructor; `TaskApp`
+  injects through it like Spring does.
 - Request and response types and other value types stay `record`s: they are
   shorter than any Lombok class.
 - Prefer `@Getter @Setter` to `@Data`, and `@Builder` only where the code
   really builds objects field by field. No `val`/`var`, `@SneakyThrows`,
-  `@Slf4j` (there is no SLF4J) or `lombok.experimental`.
+  `@Slf4j` (the sandbox silences its output) or `lombok.experimental`.
 
 Lombok must never hide the defect the task is about. When the topic is about
 `equals`/`hashCode`, immutability, defensive copies, what a setter or a

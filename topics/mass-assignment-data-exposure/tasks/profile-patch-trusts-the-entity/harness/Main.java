@@ -1,10 +1,9 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import taskkit.TaskApp;
 import visual.TestKit;
 
 import java.util.ArrayList;
@@ -14,7 +13,7 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
-/** Hidden tests: the real Spring MVC stack through MockMvc, over an in-memory H2 users table. */
+/** Hidden tests: the real Spring MVC and Spring Data JPA stack through MockMvc, over an in-memory H2 users table. */
 public class Main {
 
     private static final String ANN_HASH = "$2a$10$annsStoredHash";
@@ -24,11 +23,14 @@ public class Main {
     private static MockMvc mvc;
 
     public static void main(String[] args) {
-        jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:profiles;DB_CLOSE_DELAY=-1"));
-        jdbc.execute("create table users (id bigint primary key, email varchar(100), "
-                + "display_name varchar(50), role varchar(20), password_hash varchar(100))");
-        // Built once, before the cases: the learner's controller as Spring MVC would call it.
-        mvc = MockMvcBuilders.standaloneSetup(new ProfileController(new UserRepository(jdbc))).build();
+        // Built once, before the cases: the learner's entity, repository and
+        // controller wired as Spring Boot would wire them.
+        TaskApp app = TaskApp.start("profiles",
+                "create table users (id bigint primary key, email varchar(100), "
+                        + "display_name varchar(50), role varchar(20), password_hash varchar(100))",
+                User.class, UserRepository.class, ProfileController.class);
+        jdbc = app.jdbc();
+        mvc = app.mvc();
 
         TestKit.run(5000,
                 TestKit.test("a PATCH with a new display name changes it", List.of(200, "Al"), () -> {

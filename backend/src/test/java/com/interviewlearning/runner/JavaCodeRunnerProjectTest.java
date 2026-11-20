@@ -128,6 +128,69 @@ class JavaCodeRunnerProjectTest {
         System.out.println("Lombok compile + run: " + millis + " ms");
     }
 
+    /**
+     * taskkit.TaskApp wires entities, Spring Data repositories and services the
+     * way Spring Boot would: a derived query works, a {@code @Transactional}
+     * method flushes dirty entities without save() and rolls back on an exception.
+     */
+    @Test
+    void taskAppRunsSpringDataJpaWithTransactions() {
+        Assumptions.assumeTrue(repoPaths.lombokJar().isPresent()
+                        && repoPaths.taskLibJars().stream().anyMatch(j -> j.getFileName().toString().startsWith("taskkit")),
+                "task libraries not built — run ./gradlew :task-libs:syncTaskLibs first");
+
+        List<ProjectFile> files = List.of(
+                new ProjectFile("Solution.java", """
+                        import jakarta.persistence.*;
+                        import lombok.*;
+                        import org.springframework.data.jpa.repository.JpaRepository;
+                        import org.springframework.stereotype.Service;
+                        import org.springframework.transaction.annotation.Transactional;
+                        import java.util.List;
+                        @Entity @Table(name = "accounts") @Getter @Setter
+                        class Account {
+                            @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
+                            private String ownerName;
+                            private long balance;
+                        }
+                        interface AccountRepository extends JpaRepository<Account, Long> {
+                            List<Account> findByOwnerName(String ownerName);
+                        }
+                        @Service @RequiredArgsConstructor
+                        class Transfers {
+                            private final AccountRepository accounts;
+                            @Transactional
+                            void move(long from, long to, long amount) {
+                                Account a = accounts.findById(from).orElseThrow();
+                                Account b = accounts.findById(to).orElseThrow();
+                                a.setBalance(a.getBalance() - amount);
+                                b.setBalance(b.getBalance() + amount);
+                                if (b.getBalance() > 150) throw new IllegalStateException("limit");
+                            }
+                        }
+                        """),
+                new ProjectFile("Main.java", """
+                        import taskkit.TaskApp;
+                        public class Main {
+                            public static void main(String[] a) {
+                                TaskApp app = TaskApp.start("accounts", "create table accounts ("
+                                        + "id bigint auto_increment primary key, owner_name varchar(20), balance bigint)",
+                                        Account.class, AccountRepository.class, Transfers.class);
+                                app.jdbc().update("insert into accounts(owner_name, balance) values ('ann', 100), ('bob', 100)");
+                                Transfers transfers = app.bean(Transfers.class);
+                                transfers.move(1, 2, 30);
+                                try { transfers.move(1, 2, 30); } catch (IllegalStateException e) { System.out.print("rolled back "); }
+                                System.out.print(app.jdbc().queryForList("select balance from accounts order by id", Long.class));
+                                System.out.print(" " + app.bean(AccountRepository.class).findByOwnerName("bob").get(0).getBalance());
+                            }
+                        }
+                        """));
+
+        RunResult r = runner.runProject(files, "Main", 30, "256m");
+        assertNull(r.error(), () -> "unexpected error: " + r.error() + "\n" + r.output());
+        assertEquals("rolled back [70, 130] 130", r.output().strip(), "and not a line of Hibernate or Spring logging");
+    }
+
     @Test
     void showcaseReferenceSolutionPassesEveryHarnessCase() throws IOException {
         Assumptions.assumeTrue(repoPaths.visualRuntimeJar().isPresent(),

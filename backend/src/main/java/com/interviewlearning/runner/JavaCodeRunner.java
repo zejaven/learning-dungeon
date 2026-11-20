@@ -66,7 +66,7 @@ public class JavaCodeRunner {
             handlers=java.util.logging.ConsoleHandler
             .level=WARNING
             org.springframework.level=SEVERE
-            org.hibernate.validator.level=SEVERE
+            org.hibernate.level=SEVERE
             """;
 
     private final RepoPaths repoPaths;

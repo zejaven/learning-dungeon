@@ -93,7 +93,7 @@ public class RepoPaths {
 
     /**
      * The jars code tasks may use (Spring MVC, spring-test, Jackson, Bean
-     * Validation, Spring JDBC, H2), copied into task-libs/build/libs by
+     * Validation, Spring Data JPA, Spring JDBC, H2, taskkit), copied into task-libs/build/libs by
      * {@code :task-libs:syncTaskLibs}. Empty until that has run.
      */
     /** Lombok among the task libraries: the annotation processor for sources that import it. */

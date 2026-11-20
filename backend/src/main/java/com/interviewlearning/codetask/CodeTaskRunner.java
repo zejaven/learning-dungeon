@@ -6,6 +6,8 @@ import com.interviewlearning.codetask.CodeTaskDtos.TaskRunResult;
 import com.interviewlearning.runner.JavaCodeRunner;
 import com.interviewlearning.runner.RunResult;
 import com.interviewlearning.topics.TopicDtos.ProjectFile;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -23,17 +25,37 @@ public class CodeTaskRunner {
 
     private static final String MAIN_CLASS = "Main";
 
-    private final JavaCodeRunner runner;
+    /**
+     * A task starts Spring MVC, Jackson and H2 in a fresh JVM: about 1.5 s
+     * and well under 128 MB when measured, against a snippet's few hundred ms.
+     * The limits leave room for a busy machine.
+     */
+    public static final int DEFAULT_TIMEOUT_SECONDS = 15;
+    public static final String DEFAULT_MAX_HEAP = "256m";
 
-    public CodeTaskRunner(JavaCodeRunner runner) {
+    private final JavaCodeRunner runner;
+    private final int timeoutSeconds;
+    private final String maxHeap;
+
+    @Autowired
+    public CodeTaskRunner(JavaCodeRunner runner,
+                          @Value("${app.code-tasks.timeout-seconds:" + DEFAULT_TIMEOUT_SECONDS + "}") int timeoutSeconds,
+                          @Value("${app.code-tasks.max-heap:" + DEFAULT_MAX_HEAP + "}") String maxHeap) {
         this.runner = runner;
+        this.timeoutSeconds = timeoutSeconds;
+        this.maxHeap = maxHeap;
+    }
+
+    /** With the default limits, as the app runs tasks; for tests. */
+    public CodeTaskRunner(JavaCodeRunner runner) {
+        this(runner, DEFAULT_TIMEOUT_SECONDS, DEFAULT_MAX_HEAP);
     }
 
     public TaskRunResult run(List<ProjectFile> harness, String code) {
         List<ProjectFile> files = new ArrayList<>();
         files.add(new ProjectFile(CodeTaskRepository.SOLUTION_FILE, code == null ? "" : code));
         files.addAll(harness);
-        return interpret(runner.runProject(files, MAIN_CLASS));
+        return interpret(runner.runProject(files, MAIN_CLASS, timeoutSeconds, maxHeap));
     }
 
     /**

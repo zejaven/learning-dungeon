@@ -79,6 +79,9 @@ public class CodeTaskGenerator {
         if (repoPaths.visualRuntimeJar().isEmpty()) {
             return "The visual-runtime jar is not built, so generated tasks cannot be checked.";
         }
+        if (repoPaths.taskLibJars().isEmpty()) {
+            return "The task libraries are not built (gradlew :task-libs:syncTaskLibs), so generated tasks cannot be checked.";
+        }
         return null;
     }
 

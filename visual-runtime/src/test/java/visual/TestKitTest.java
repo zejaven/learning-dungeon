@@ -71,6 +71,17 @@ class TestKitTest {
     }
 
     @Test
+    void aLongerCaseLimitLetsAFrameworkWarmUp() {
+        List<String> lines = traceLines(captureTrace(() -> TestKit.run(3000,
+                TestKit.test("slow first request", 1, () -> {
+                    Thread.sleep(1200); // past the default 1 s
+                    return 1;
+                }))));
+
+        assertTrue(lines.get(1).contains("\"name\":\"slow first request\",\"passed\":true"), lines.get(1));
+    }
+
+    @Test
     void aThrowingToStringFailsTheCaseInsteadOfTheRun() {
         Object rude = new Object() {
             @Override

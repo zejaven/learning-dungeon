@@ -55,6 +55,10 @@ Read both, including their `wrong/` folders, and
   easy, so aim higher than it.
 - `topics/hashmap/tasks/ledger-loses-stock/`: a final task. Four complaints,
   four rules of the topic, one class to fix.
+- `topics/mass-assignment-data-exposure/tasks/profile-patch-trusts-the-entity/`:
+  a practice task on the real Spring stack. A `@RestController` over
+  `JdbcTemplate` and H2, tested through `MockMvc`. Read it before writing any
+  task that involves Spring, Jackson, validation or storage.
 
 The bar:
 
@@ -80,7 +84,9 @@ The bar:
 - `<task-id>` is kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`), unique in the topic,
   and names the situation, not the fix (`vanishing-route`, not `defensive-copy`).
 - `Solution.java` is in the default package and holds every class the learner
-  touches; package-private classes are fine. No `package` line, no `public
+  touches; package-private classes are fine. `harness/` may hold more `.java`
+  files next to `Main.java` for test-only support the learner never changes;
+  they compile together with `Solution.java`. No `package` line, no `public
   class Solution` requirement: the file name is fixed, its contents are not.
 - `wrong/*` are the solutions a smart person writes first and that are still
   wrong (the half fix, the fix that works only for small values, the wrapper
@@ -108,11 +114,73 @@ public class Main {
 - Compared with `Objects.deepEquals`; the learner sees `expected` and `actual`
   through `String.valueOf`, so return values that print readably (numbers,
   booleans, strings, `List.of(...)`), not arrays of objects or bare instances.
-- Each case runs on its own thread with a 1 second limit; the whole run has a
-  few seconds. Keep data small and deterministic: no `Random` without a seed,
+- Each case runs on its own thread with a 1 second limit (`TestKit.run(ms, ...)`
+  raises it, up to 10 seconds); the whole run, compile excluded, has 15 seconds
+  and 256 MB of heap. Keep data small and deterministic: no `Random` without a seed,
   no wall-clock time, no sleeping, no reliance on `HashMap` iteration order.
 - Case names are short English sentences, read by the learner after a failure.
-- Only the JDK and `visual.TestKit` are available.
+- Make the run independent of the case order: reset shared state (a table, a
+  cache) at the start of each case that depends on it.
+
+## Available libraries: use the real thing, never an imitation
+
+Besides the JDK and `visual.TestKit`, the classpath holds these libraries, in
+the versions of Spring Boot 3.3:
+
+- **Spring MVC** (`spring-webmvc`, with `spring-context`, `spring-beans`,
+  `spring-aop`) and **spring-test**: `MockMvc`, `MockMvcBuilders`,
+  `MockHttpServletResponse`.
+- **Jackson** (`jackson-databind`, `jackson-annotations`,
+  `jackson-datatype-jsr310`).
+- **Bean Validation** (`jakarta.validation` with Hibernate Validator).
+- **Spring JDBC** (`JdbcTemplate`, `NamedParameterJdbcTemplate`,
+  `DriverManagerDataSource`, `TransactionTemplate`) and the **H2** database.
+
+There is no Spring Boot, no application context and no JPA.
+
+When a task involves something one of these libraries does, the code uses that
+library. Never write an imitation of a framework or library class: no
+home-made `@JsonIgnore`/`@RequestBody`-like annotations, no hand-written JSON
+writer or reader, no fake binder, dispatcher or "controller" that only looks
+like Spring, no `Map` posing as a repository or a database. If the topic is
+about how Spring MVC binds a request, the tests send a real request; if it is
+about what Jackson writes, a real `ObjectMapper` writes it. A plain JDK class is
+fine when the topic is about the JDK itself (collections, concurrency,
+`ObjectInputStream`).
+
+How the pieces fit, as in the reference task:
+
+```java
+// harness/Main.java, in main(), BEFORE TestKit.run:
+JdbcTemplate jdbc = new JdbcTemplate(
+        new DriverManagerDataSource("jdbc:h2:mem:<task-id>;DB_CLOSE_DELAY=-1"));
+jdbc.execute("create table ...");
+MockMvc mvc = MockMvcBuilders.standaloneSetup(new OrderController(new OrderRepository(jdbc))).build();
+
+// in a case:
+MockHttpServletResponse r = mvc.perform(post("/orders")
+        .contentType(MediaType.APPLICATION_JSON).content("{\"sku\":\"A-1\"}"))
+        .andReturn().getResponse();
+return List.of(r.getStatus(), jdbc.queryForObject("select count(*) from orders", Integer.class));
+```
+
+- `standaloneSetup` gives the controller the real `DispatcherServlet`, argument
+  resolution, data binding (`@RequestBody`, `@ModelAttribute`, `@InitBinder`),
+  `@Valid` with Hibernate Validator, exception resolution (400 for a failed
+  validation or unreadable body) and Jackson configured like Spring Boot's
+  (`FAIL_ON_UNKNOWN_PROPERTIES` off). Use it whenever there is an HTTP surface.
+- Storage is H2 through `JdbcTemplate`. The harness creates the schema once and
+  each case resets the rows it needs. The repository the learner sees is a small
+  class over `JdbcTemplate`.
+- Build `MockMvc`, `ObjectMapper` and the database in `main`, before the cases,
+  and call `TestKit.run(5000, ...)` instead of `TestKit.run(...)`: the first
+  request still loads Spring's classes, which can take longer than the default
+  1 second limit per case. A cold run of such a harness takes about 1.5 seconds.
+- Return status codes, column values, sorted JSON field names or small
+  `List.of(...)` from the cases. Never return a raw response body that holds
+  generated ids or timestamps.
+- Code is compiled with `-parameters`, as in a Spring Boot build, so
+  `@PathVariable long id` works without naming the variable.
 
 ## task.yaml
 
@@ -149,9 +217,9 @@ neutral, direct tone: no jokes, no "imagine you are", no praise.
 ## Before you finish
 
 You may check your work with the JDK, for example compile the reference with
-the harness: `javac -cp <jar> -d <tmp> <draft>/<task-id>/harness/Main.java
-<draft>/<task-id>/reference/Solution.java` and run `java -cp <tmp>;<jar> Main`,
-where `<jar>` is the VISUAL-RUNTIME JAR given below (each case prints a line
+the harness: `javac -parameters -cp <cp> -d <tmp> <draft>/<task-id>/harness/*.java
+<draft>/<task-id>/reference/Solution.java` and run `java -cp <tmp>;<cp> Main`,
+where `<cp>` is the TASK CLASSPATH given below (each case prints a line
 starting with `@@TRACE@@` with `"passed"`). Put any
 scratch output outside the topics folder. The app runs the full check anyway:
 reference passes, starter compiles and fails, every `wrong/*` compiles and fails

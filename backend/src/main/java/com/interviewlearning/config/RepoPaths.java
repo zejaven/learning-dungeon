@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -56,6 +57,7 @@ public class RepoPaths {
         log.info("Topics dir: {}", topicsDir());
         log.info("visual-runtime jar: {}",
                 visualRuntimeJar().map(Path::toString).orElse("<not built yet>"));
+        log.info("Task libraries: {}", taskLibJars().isEmpty() ? "<not built yet>" : taskLibJars().size() + " jars");
     }
 
     public Path repoRoot() {
@@ -86,6 +88,24 @@ public class RepoPaths {
         } catch (IOException e) {
             log.warn("Failed to list {}: {}", libs, e.getMessage());
             return Optional.empty();
+        }
+    }
+
+    /**
+     * The jars code tasks may use (Spring MVC, spring-test, Jackson, Bean
+     * Validation, Spring JDBC, H2), copied into task-libs/build/libs by
+     * {@code :task-libs:syncTaskLibs}. Empty until that has run.
+     */
+    public List<Path> taskLibJars() {
+        Path libs = repoRoot.resolve("task-libs").resolve("build").resolve("libs");
+        if (!Files.isDirectory(libs)) {
+            return List.of();
+        }
+        try (var stream = Files.list(libs)) {
+            return stream.filter(p -> p.getFileName().toString().endsWith(".jar")).sorted().toList();
+        } catch (IOException e) {
+            log.warn("Failed to list {}: {}", libs, e.getMessage());
+            return List.of();
         }
     }
 }

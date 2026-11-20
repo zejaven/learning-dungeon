@@ -155,8 +155,27 @@ ideas) or `kind: final` (15-30 min, the whole topic; at most one per topic,
 separate tab: `LessonUnits` places practice tasks between practice chunks and
 the final task right before the Boss Fight (see the lesson package notes). The
 pilot tasks were hand-written, `hashmap/ledger-loses-stock` is the hand-written
-final reference; the rest are generated. They do not replace the old workspace
-(`#/q/<id>/practice`) and do not enter the review pool.
+final reference, `mass-assignment-data-exposure/profile-patch-trusts-the-entity`
+the hand-written reference for the Spring stack; the rest are generated. They do
+not replace the old workspace (`#/q/<id>/practice`) and do not enter the review
+pool.
+
+Tasks run against the real stack, not imitations of it. Besides visual-runtime,
+the child JVM's classpath holds the jars of `task-libs/` (a source-less Gradle
+project on the backend's Spring Boot BOM; `:task-libs:syncTaskLibs` copies them
+to `task-libs/build/libs`, which `RepoPaths.taskLibJars` reads): Spring MVC with
+spring-test's `MockMvc`, Jackson, Bean Validation (Hibernate Validator), Spring
+JDBC and H2. A harness drives a `@RestController` through
+`MockMvcBuilders.standaloneSetup` (no application context, no Boot, no JPA) over
+an in-memory H2 table, and the prompt forbids home-made annotations, JSON
+writers and `Map` repositories. That is why `JavaCodeRunner` compiles with
+`-parameters` (Spring MVC needs it for unnamed `@PathVariable`s) and runs the
+child with a JUL config that silences Spring's INFO/WARNING lines, which would
+otherwise land in the learner's output. A task run has its own limits
+(`app.code-tasks.*`, 15 s and 256 MB; a cold MockMvc + H2 run measured about
+1.5 s), and `TestKit.run(ms, ...)` raises the 1 s per-case limit (capped at
+10 s) for the first request that loads Spring's classes. Adding a library is a
+line in `task-libs/build.gradle`, plus a line in the prompt's list.
 
 Task units never hold the unlock frontier (`frontierIndex` skips them): running
 code is refused on the phone, so a task must not jam the lesson there. On the
@@ -245,13 +264,14 @@ Use the Windows wrapper in this workspace:
 ```
 
 Starts a fresh backend on `http://localhost:18080` and frontend on
-`http://localhost:15173`, after building `visual-runtime`. These non-default
+`http://localhost:15173`, after building `visual-runtime` and syncing the
+code-task libraries (`:task-libs:syncTaskLibs`). These non-default
 ports keep 8080/5173 free for the user's other local projects.
 
 Manual startup:
 
 ```powershell
-.\gradlew.bat :visual-runtime:jar
+.\gradlew.bat :visual-runtime:jar :task-libs:syncTaskLibs
 .\gradlew.bat :backend:bootRun
 ```
 
@@ -843,7 +863,9 @@ Use these as templates:
 - SQL topic: `topics/sql-many-to-many/`
 - Challenge topic: `topics/algo-max-pair-product/`
 - Code task: `topics/hashmap/tasks/vanishing-route/` (practice) and
-  `topics/hashmap/tasks/ledger-loses-stock/` (final)
+  `topics/hashmap/tasks/ledger-loses-stock/` (final); on the Spring stack
+  (MockMvc, Jackson, validation, H2):
+  `topics/mass-assignment-data-exposure/tasks/profile-patch-trusts-the-entity/`
 - `learning-atoms.json` (micro-actions lesson): `topics/hashmap/learning-atoms.json`
   — the canonical quality reference for lesson generation (the generator prompt
   points the model at it). Keep it exemplary: if you change how lessons should

@@ -15,9 +15,9 @@ $env:JAVA_HOME = $jdk
 Write-Host "Using JDK: $jdk" -ForegroundColor DarkGray
 
 try {
-    Write-Host 'Building visual-runtime jar...' -ForegroundColor Cyan
-    & "$root\gradlew.bat" -p "$root" :visual-runtime:jar --console=plain
-    if ($LASTEXITCODE -ne 0) { throw 'visual-runtime jar build failed' }
+    Write-Host 'Building visual-runtime jar and task libraries...' -ForegroundColor Cyan
+    & "$root\gradlew.bat" -p "$root" :visual-runtime:jar :task-libs:syncTaskLibs --console=plain
+    if ($LASTEXITCODE -ne 0) { throw 'visual-runtime jar or task libraries build failed' }
 
     Write-Host 'Building frontend bundle (frontend\dist)...' -ForegroundColor Cyan
     Push-Location "$root\frontend"

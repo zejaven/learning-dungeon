@@ -31,6 +31,9 @@ public final class TestKit {
     /** Long enough for any honest case; the whole run is capped at a few seconds. */
     static final long CASE_TIMEOUT_MILLIS = 1000;
 
+    /** The most {@link #run(long, Case...)} grants a case; the whole run has a limit too. */
+    static final long MAX_CASE_TIMEOUT_MILLIS = 10_000;
+
     private TestKit() {
     }
 
@@ -48,7 +51,14 @@ public final class TestKit {
         run(CASE_TIMEOUT_MILLIS, cases);
     }
 
-    static void run(long timeoutMillis, Case... cases) {
+    /**
+     * Same, with a longer limit per case, capped at {@value #MAX_CASE_TIMEOUT_MILLIS} ms.
+     * For harnesses whose first case warms up a framework (the first MockMvc
+     * request loads Spring's MVC and Jackson classes); build the MockMvc, the
+     * ObjectMapper and the database in {@code main} anyway, before the cases.
+     */
+    public static void run(long caseTimeoutMillis, Case... cases) {
+        long timeoutMillis = Math.max(1, Math.min(caseTimeoutMillis, MAX_CASE_TIMEOUT_MILLIS));
         List<String> names = new ArrayList<>();
         for (Case c : cases) {
             names.add(c.name());

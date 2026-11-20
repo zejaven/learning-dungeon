@@ -1,0 +1,60 @@
+kind: practice
+order: 1
+title:
+  en: |-
+    The profile PATCH that trusts the entity
+  ru: |-
+    PATCH профиля, который доверяет сущности
+statement:
+  en: |-
+    `ProfileController` lets users read their own profile and change their email or display name. A PATCH carries only the fields being changed; the rest keep their stored values. The penetration test came back with four findings:
+
+    - `PATCH /users/1` with `{"displayName":"Al","role":"ADMIN"}` answers 200, and user 1 is an administrator from then on.
+    - The same request with a `passwordHash` of the tester's choosing replaced the stored hash, so the tester could log in as user 1.
+    - Both `GET /users/1` and the PATCH response contain `role` and `passwordHash`.
+    - `{"displayName":""}` and `{"email":"not-an-email"}` are stored as they are.
+
+    The tests call the controller through Spring MVC (`MockMvc`, the same `DispatcherServlet` and Jackson setup a Spring Boot app has) over an H2 `users` table. `User` and `UserRepository` mirror that table and are fine as they are.
+
+    Fix `ProfileController` so that a PATCH can change the email and the display name and nothing else, both endpoints show only `id`, `email` and `displayName`, and an empty display name (at most 50 characters otherwise) or a malformed email is refused with 400 without storing anything.
+  ru: |-
+    `ProfileController` даёт пользователю посмотреть свой профиль и поменять email или отображаемое имя. PATCH несёт только изменяемые поля, остальные сохраняют записанные значения. Пентест вернул четыре находки:
+
+    - `PATCH /users/1` с `{"displayName":"Al","role":"ADMIN"}` отвечает 200, и с этого момента пользователь 1 — администратор.
+    - Тот же запрос с `passwordHash`, выбранным тестировщиком, заменил хранимый хеш, и тестировщик вошёл под пользователем 1.
+    - И `GET /users/1`, и ответ на PATCH содержат `role` и `passwordHash`.
+    - `{"displayName":""}` и `{"email":"not-an-email"}` сохраняются как есть.
+
+    Тесты вызывают контроллер через Spring MVC (`MockMvc`, тот же `DispatcherServlet` и та же настройка Jackson, что у приложения на Spring Boot) поверх H2-таблицы `users`. `User` и `UserRepository` повторяют эту таблицу, их менять не нужно.
+
+    Почини `ProfileController` так, чтобы PATCH менял email и отображаемое имя и больше ничего, оба эндпоинта показывали только `id`, `email` и `displayName`, а пустое имя (в остальном не длиннее 50 символов) или некорректный email отклонялись с 400 и ничего не сохраняли.
+hints:
+  - en: |-
+      What decides which JSON keys can reach `User`? Who chose that list: you, or the client?
+    ru: |-
+      Что решает, какие ключи JSON доберутся до `User`? Кто выбрал этот список: ты или клиент?
+  - en: |-
+      The entity is the wrong type on both sides of the controller. A type made for the request lists the fields a client may send, and a type made for the response lists the fields it may see. Fields that are not in them cannot bind and cannot leak.
+    ru: |-
+      Сущность — неподходящий тип с обеих сторон контроллера. Тип для запроса перечисляет поля, которые клиент может прислать, а тип для ответа — поля, которые он может увидеть. Того, чего в них нет, нельзя ни привязать, ни выдать наружу.
+  - en: |-
+      A request record with `email` and `displayName`, a response record with `id`, `email`, `displayName`. `@JsonIgnore` on `passwordHash` hides one field and still lets `role` in. Constraint annotations (`@Email`, `@Size(min = 1, max = 50)`) do nothing until the parameter is marked `@Valid`.
+    ru: |-
+      Record запроса с `email` и `displayName`, record ответа с `id`, `email`, `displayName`. `@JsonIgnore` на `passwordHash` прячет одно поле, а `role` всё равно пропускает. Аннотации ограничений (`@Email`, `@Size(min = 1, max = 50)`) ничего не делают, пока параметр не помечен `@Valid`.
+debrief:
+  en: |-
+    Binding `@RequestBody User` lets Jackson set every property `User` has a setter for. "Copy the non-null properties" then turns any key the client invents into a column update. That is mass assignment: the client, not the code, chose which fields change. Returning `User` is the same mistake outbound (excessive data exposure, OWASP API3): every getter becomes part of the API, including the ones added next year.
+
+    The fix is two allowlists written as types. `ProfileUpdate(email, displayName)` is everything a PATCH can carry; an extra `role` key has nowhere to go, and with Spring Boot's default (`FAIL_ON_UNKNOWN_PROPERTIES` off) it is dropped silently. `ProfileView(id, email, displayName)` is everything a client can read. A new column on `users` changes neither until someone decides it should.
+
+    The tempting half fixes each close one door. `@JsonIgnore` on the entity is a denylist: it hides the field you thought of and leaves `role` writable. A request DTO with the entity still returned fixes writes and keeps leaking. Constraints without `@Valid` are just annotations: Spring validates a `@RequestBody` only when the parameter asks for it, and then answers 400 with `MethodArgumentNotValidException` before your method runs.
+
+    In an interview: "Never bind or return entities at the API edge. Request DTOs allowlist what can be written, response DTOs allowlist what can be read, and `@Valid` on the parameter turns the constraints on."
+  ru: |-
+    Привязка `@RequestBody User` позволяет Jackson выставить любое свойство, у которого в `User` есть сеттер. А «скопируй ненулевые свойства» превращает любой ключ, придуманный клиентом, в обновление колонки. Это и есть mass assignment: какие поля меняются, решил клиент, а не код. Вернуть `User` — та же ошибка в обратную сторону (excessive data exposure, OWASP API3): каждый геттер становится частью API, включая те, что добавят через год.
+
+    Исправление — два allowlist'а, записанные типами. `ProfileUpdate(email, displayName)` — всё, что может нести PATCH; лишнему ключу `role` некуда попасть, и при настройке Spring Boot по умолчанию (`FAIL_ON_UNKNOWN_PROPERTIES` выключен) он молча отбрасывается. `ProfileView(id, email, displayName)` — всё, что клиент может прочитать. Новая колонка в `users` не меняет ни один из них, пока кто-то не решит, что должна.
+
+    Соблазнительные полуисправления закрывают по одной двери. `@JsonIgnore` на сущности — это denylist: он прячет поле, о котором подумали, и оставляет `role` доступным для записи. DTO запроса при возврате сущности чинит запись и продолжает отдавать лишнее. Ограничения без `@Valid` — просто аннотации: Spring проверяет `@RequestBody`, только если параметр об этом просит, и тогда отвечает 400 с `MethodArgumentNotValidException` ещё до вызова метода.
+
+    На собеседовании: «Сущности на границе API не привязываю и не возвращаю. DTO запроса задаёт, что можно записать, DTO ответа — что можно прочитать, а `@Valid` на параметре включает проверку ограничений».

@@ -53,6 +53,44 @@ class JavaCodeRunnerProjectTest {
         assertEquals(false, tests.get(1).path("state").path("passed").asBoolean(), "twice(3) != 7 fails");
     }
 
+    /**
+     * Code tasks run against the real Spring MVC: an unannotated-name
+     * {@code @PathVariable} needs javac's -parameters, and the framework's INFO
+     * logging must not reach the output the learner reads.
+     */
+    @Test
+    void runsAControllerThroughMockMvcQuietly() {
+        Assumptions.assumeTrue(!repoPaths.taskLibJars().isEmpty(),
+                "task libraries not built — run ./gradlew :task-libs:syncTaskLibs first");
+
+        List<ProjectFile> files = List.of(
+                new ProjectFile("Solution.java", """
+                        import org.springframework.web.bind.annotation.*;
+                        record Greeting(String text) {}
+                        @RestController
+                        class HelloController {
+                            @GetMapping("/hello/{name}")
+                            Greeting hello(@PathVariable String name) { return new Greeting("hi " + name); }
+                        }
+                        """),
+                new ProjectFile("Main.java", """
+                        import org.springframework.test.web.servlet.MockMvc;
+                        import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+                        import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+                        public class Main {
+                            public static void main(String[] a) throws Exception {
+                                MockMvc mvc = MockMvcBuilders.standaloneSetup(new HelloController()).build();
+                                System.out.println(mvc.perform(get("/hello/ann")).andReturn()
+                                        .getResponse().getContentAsString());
+                            }
+                        }
+                        """));
+
+        RunResult r = runner.runProject(files, "Main", 30, "256m");
+        assertNull(r.error(), () -> "unexpected error: " + r.error() + "\n" + r.output());
+        assertEquals("{\"text\":\"hi ann\"}", r.output().strip(), "only the program's own output");
+    }
+
     @Test
     void showcaseReferenceSolutionPassesEveryHarnessCase() throws IOException {
         Assumptions.assumeTrue(repoPaths.visualRuntimeJar().isPresent(),

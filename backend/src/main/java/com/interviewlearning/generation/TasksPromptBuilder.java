@@ -11,10 +11,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -99,8 +101,12 @@ public class TasksPromptBuilder {
             }
         }
 
-        sb.append("\n---\n\nVISUAL-RUNTIME JAR: ")
-                .append(repoPaths.visualRuntimeJar().map(p -> p.toAbsolutePath().toString()).orElse("(not built)"))
+        List<String> classpath = new ArrayList<>();
+        repoPaths.visualRuntimeJar().ifPresent(p -> classpath.add(p.toAbsolutePath().toString()));
+        repoPaths.taskLibJars().forEach(p -> classpath.add(p.toAbsolutePath().toString()));
+        sb.append("\n---\n\nTASK CLASSPATH (visual-runtime and the task libraries, separated by `")
+                .append(File.pathSeparator).append("`):\n")
+                .append(classpath.isEmpty() ? "(not built)" : String.join(File.pathSeparator, classpath))
                 .append("\n\nDRAFT DIRECTORY (write every task folder, or the single .none file, here):\n")
                 .append(draft.toAbsolutePath());
         return sb.toString();

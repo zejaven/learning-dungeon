@@ -39,7 +39,9 @@ import java.util.stream.Stream;
  * Compiles a single-file Java snippet (in process, using the JDK compiler API)
  * and runs the resulting class in a <em>separate</em> JVM with a heap cap and a
  * wall-clock timeout. The child JVM has the visual-runtime jar on its classpath
- * so user code can drive the learning models that emit {@code @@TRACE@@} events.
+ * so user code can drive the learning models that emit {@code @@TRACE@@} events,
+ * plus the task libraries ({@code task-libs/}: Spring MVC with spring-test,
+ * Jackson, Bean Validation, Spring JDBC, H2) so code tasks use the real stack.
  */
 @Service
 public class JavaCodeRunner {
@@ -51,6 +53,20 @@ public class JavaCodeRunner {
 
     /** Cap on captured output lines — protects the backend heap from a runaway println loop. */
     private static final int MAX_OUTPUT_LINES = 10_000;
+
+    /**
+     * java.util.logging setup for the child JVM. Spring, Hibernate Validator and
+     * the task libraries log through JUL, and at its default INFO level every run
+     * would print "Initializing Servlet" lines, and every deliberate 400 a WARNING,
+     * into the output the learner reads. Their own code's logging stays at WARNING.
+     */
+    private static final String LOGGING_CONFIG = "sandbox-logging.properties";
+    private static final String LOGGING_PROPERTIES = """
+            handlers=java.util.logging.ConsoleHandler
+            .level=WARNING
+            org.springframework.level=SEVERE
+            org.hibernate.validator.level=SEVERE
+            """;
 
     private final RepoPaths repoPaths;
     private final ObjectMapper mapper;
@@ -104,6 +120,14 @@ public class JavaCodeRunner {
      * {@code main} drives the test cases and emits {@code @@TRACE@@} TEST events.
      */
     public RunResult runProject(List<ProjectFile> files, String mainClass) {
+        return runProject(files, mainClass, timeoutSeconds, maxHeap);
+    }
+
+    /**
+     * Same, with its own limits: code tasks start Spring MVC, Jackson and H2,
+     * which need more time and heap than a snippet.
+     */
+    public RunResult runProject(List<ProjectFile> files, String mainClass, int timeoutSeconds, String maxHeap) {
         if (files == null || files.isEmpty()) {
             return RunResult.failure("No files to run.");
         }
@@ -136,7 +160,7 @@ public class JavaCodeRunner {
             if (compileError != null) {
                 return new RunResult(false, "", List.of(), compileError);
             }
-            return execute(mainClass, workDir, classpath);
+            return execute(mainClass, workDir, classpath, timeoutSeconds, maxHeap);
         } catch (IOException e) {
             return RunResult.failure("Runner I/O error: " + e.getMessage());
         } finally {
@@ -157,9 +181,11 @@ public class JavaCodeRunner {
     }
 
     private String buildClasspath(Path workDir) {
-        String sep = File.pathSeparator;
-        String vr = repoPaths.visualRuntimeJar().map(Path::toString).orElse("");
-        return vr.isEmpty() ? workDir.toString() : workDir + sep + vr;
+        List<String> entries = new ArrayList<>();
+        entries.add(workDir.toString());
+        repoPaths.visualRuntimeJar().ifPresent(p -> entries.add(p.toString()));
+        repoPaths.taskLibJars().forEach(p -> entries.add(p.toString()));
+        return String.join(File.pathSeparator, entries);
     }
 
     /** @return null on success, or the collected compiler diagnostics. */
@@ -220,10 +246,14 @@ public class JavaCodeRunner {
                      compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
             Iterable<? extends JavaFileObject> units =
                     fm.getJavaFileObjectsFromFiles(srcs.stream().map(Path::toFile).toList());
+            // -parameters, as Spring Boot's build sets it: without it Spring MVC
+            // cannot name an unannotated @PathVariable/@RequestParam and fails
+            // the request.
             List<String> options = List.of(
                     "-classpath", classpath,
                     "-d", outDir.toString(),
-                    "-proc:none"
+                    "-proc:none",
+                    "-parameters"
             );
             // javac runs in-process; give it a wall-clock budget so pathological
             // sources cannot pin an HTTP thread. The pool thread is a daemon, so a
@@ -269,7 +299,17 @@ public class JavaCodeRunner {
     }
 
     private RunResult execute(String className, Path workDir, String classpath) {
+        return execute(className, workDir, classpath, timeoutSeconds, maxHeap);
+    }
+
+    private RunResult execute(String className, Path workDir, String classpath, int timeoutSeconds, String maxHeap) {
         String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Path loggingConfig = workDir.resolve(LOGGING_CONFIG);
+        try {
+            Files.writeString(loggingConfig, LOGGING_PROPERTIES, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return RunResult.failure("Runner I/O error: " + e.getMessage());
+        }
         List<String> command = List.of(
                 javaBin,
                 "-Xmx" + maxHeap,
@@ -277,6 +317,7 @@ public class JavaCodeRunner {
                 "-Dfile.encoding=UTF-8",
                 "-Dstdout.encoding=UTF-8",
                 "-Dstderr.encoding=UTF-8",
+                "-Djava.util.logging.config.file=" + loggingConfig,
                 "-classpath", classpath,
                 className
         );

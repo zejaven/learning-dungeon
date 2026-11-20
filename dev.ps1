@@ -73,9 +73,9 @@ Stop-PortOwners 15173
 
 # --- Build & start --------------------------------------------------------
 
-Write-Host "Building visual-runtime jar (needed by the code runner)..." -ForegroundColor Cyan
-& "$root\gradlew.bat" :visual-runtime:jar --console=plain
-if (-not $?) { Write-Host "Failed to build visual-runtime jar" -ForegroundColor Red; exit 1 }
+Write-Host "Building visual-runtime jar and task libraries (needed by the code runner)..." -ForegroundColor Cyan
+& "$root\gradlew.bat" :visual-runtime:jar :task-libs:syncTaskLibs --console=plain
+if (-not $?) { Write-Host "Failed to build visual-runtime jar or task libraries" -ForegroundColor Red; exit 1 }
 
 Write-Host "Starting backend in a new window..." -ForegroundColor Cyan
 $backend = Start-Process powershell -PassThru -ArgumentList @(

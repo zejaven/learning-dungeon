@@ -1,3 +1,6 @@
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.InitBinder;
@@ -9,28 +12,24 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Objects;
 
+@Getter
+@Setter
 class Address {
     private String street;
     private String city;
-
-    public String getStreet() { return street; }
-    public void setStreet(String street) { this.street = street; }
-    public String getCity() { return city; }
-    public void setCity(String city) { this.city = city; }
 }
 
 /** Set by the billing department, never by the customer. */
+@Getter
+@Setter
 class Billing {
     private String plan;
     private long creditLimit;
-
-    public String getPlan() { return plan; }
-    public void setPlan(String plan) { this.plan = plan; }
-    public long getCreditLimit() { return creditLimit; }
-    public void setCreditLimit(long creditLimit) { this.creditLimit = creditLimit; }
 }
 
 /** A row of the customers table. */
+@Getter
+@Setter
 class Customer {
     private Long id;
     private String displayName;
@@ -38,19 +37,6 @@ class Customer {
     private boolean emailVerified;
     private Address address = new Address();
     private Billing billing = new Billing();
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public String getDisplayName() { return displayName; }
-    public void setDisplayName(String displayName) { this.displayName = displayName; }
-    public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
-    public boolean isEmailVerified() { return emailVerified; }
-    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
-    public Address getAddress() { return address; }
-    public void setAddress(Address address) { this.address = address; }
-    public Billing getBilling() { return billing; }
-    public void setBilling(Billing billing) { this.billing = billing; }
 
     /** A new address has not been confirmed by the customer yet; the same address stays as it was. */
     public void changeEmail(String newEmail) {
@@ -61,12 +47,9 @@ class Customer {
     }
 }
 
+@RequiredArgsConstructor
 class CustomerRepository {
     private final JdbcTemplate jdbc;
-
-    CustomerRepository(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
 
     Customer find(long id) {
         return jdbc.queryForObject(
@@ -108,12 +91,9 @@ record SettingsView(String displayName, String email, boolean emailVerified, Str
  */
 @RestController
 @RequestMapping("/customers/{id}")
+@RequiredArgsConstructor
 class SettingsController {
     private final CustomerRepository customers;
-
-    SettingsController(CustomerRepository customers) {
-        this.customers = customers;
-    }
 
     /** The fields of Customer that only the server sets. */
     @InitBinder("customer")

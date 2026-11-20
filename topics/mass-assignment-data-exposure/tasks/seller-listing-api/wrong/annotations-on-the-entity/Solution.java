@@ -1,5 +1,8 @@
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -19,6 +22,8 @@ import java.sql.Statement;
 import java.util.List;
 
 /** A row of the listings table. */
+@Getter
+@Setter
 class Listing {
     private Long id;
     private long sellerId;
@@ -39,27 +44,9 @@ class Listing {
     /** Internal note written by moderators. */
     @JsonIgnore
     private String moderationNote;
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public long getSellerId() { return sellerId; }
-    public void setSellerId(long sellerId) { this.sellerId = sellerId; }
-    public String getTitle() { return title; }
-    public void setTitle(String title) { this.title = title; }
-    public long getPriceCents() { return priceCents; }
-    public void setPriceCents(long priceCents) { this.priceCents = priceCents; }
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-    public boolean isFeatured() { return featured; }
-    public void setFeatured(boolean featured) { this.featured = featured; }
-    public Integer getCommissionPercent() { return commissionPercent; }
-    public void setCommissionPercent(Integer commissionPercent) { this.commissionPercent = commissionPercent; }
-    public int getRiskScore() { return riskScore; }
-    public void setRiskScore(int riskScore) { this.riskScore = riskScore; }
-    public String getModerationNote() { return moderationNote; }
-    public void setModerationNote(String moderationNote) { this.moderationNote = moderationNote; }
 }
 
+@RequiredArgsConstructor
 class ListingRepository {
     private static final String COLUMNS =
             "id, seller_id, title, price_cents, status, featured, commission_percent, risk_score, moderation_note";
@@ -79,10 +66,6 @@ class ListingRepository {
     };
 
     private final JdbcTemplate jdbc;
-
-    ListingRepository(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
 
     Listing find(long id) {
         return jdbc.queryForObject("select " + COLUMNS + " from listings where id = ?", ROW, id);
@@ -122,14 +105,11 @@ class ListingRepository {
 
 /** The JSON API of the seller app and the public search of the storefront. */
 @RestController
+@RequiredArgsConstructor
 class ListingApiController {
     static final int STANDARD_COMMISSION = 12;
 
     private final ListingRepository listings;
-
-    ListingApiController(ListingRepository listings) {
-        this.listings = listings;
-    }
 
     /** A seller puts up a new listing; it waits as a DRAFT until moderation publishes it. */
     @PostMapping("/sellers/{sellerId}/listings")
@@ -161,12 +141,9 @@ class ListingApiController {
 
 /** The old HTML seller dashboard. Its edit form posts title and priceCents. */
 @RestController
+@RequiredArgsConstructor
 class DashboardController {
     private final ListingRepository listings;
-
-    DashboardController(ListingRepository listings) {
-        this.listings = listings;
-    }
 
     /** The fields of Listing that a seller must not set. */
     @InitBinder("listing")

@@ -2,6 +2,9 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,18 +24,16 @@ import org.springframework.web.bind.annotation.RestController;
 interface Payment {
 }
 
+@Getter
+@Setter
 class CardPayment implements Payment {
     private String last4;
-
-    public String getLast4() { return last4; }
-    public void setLast4(String last4) { this.last4 = last4; }
 }
 
+@Getter
+@Setter
 class SbpPayment implements Payment {
     private String phone;
-
-    public String getPhone() { return phone; }
-    public void setPhone(String phone) { this.phone = phone; }
 }
 
 record PaymentRequest(String orderId, Payment method) {
@@ -43,12 +44,9 @@ record PaymentView(String orderId, String kind, String detail) {
 }
 
 /** The payments table: one JSON payload per order. The billing service writes into it too. */
+@RequiredArgsConstructor
 class PaymentRepository {
     private final JdbcTemplate jdbc;
-
-    PaymentRepository(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
 
     void save(String orderId, String payload) {
         jdbc.update("insert into payments (order_id, payload) values (?, ?)", orderId, payload);
@@ -61,6 +59,7 @@ class PaymentRepository {
 
 @RestController
 @RequestMapping("/payments")
+@RequiredArgsConstructor
 class PaymentController {
     /**
      * A plain mapper: the stored payload is read as a Payment, whose type ids
@@ -70,10 +69,6 @@ class PaymentController {
     private static final ObjectMapper STORE = new ObjectMapper();
 
     private final PaymentRepository payments;
-
-    PaymentController(PaymentRepository payments) {
-        this.payments = payments;
-    }
 
     @PostMapping
     void pay(@RequestBody PaymentRequest request) throws JsonProcessingException {

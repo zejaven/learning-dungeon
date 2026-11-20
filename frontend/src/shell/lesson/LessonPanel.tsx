@@ -129,7 +129,11 @@ export function LessonPanel() {
       <div className="lesson-head">
         <span className="lesson-phase">
           {phaseLabel}
-          {atom && <span className="lesson-atom-title"> — {tl(atom.title, lang)}</span>}
+          {/* An atom title usually states the rule being tested ("A request DTO is an
+              allowlist"), so it would answer the question; it only names the topic
+              once the answer is in. The mistakes loop has no saved result, so it
+              never shows one. */}
+          {atom && phase === 'feedback' && <span className="lesson-atom-title"> — {tl(atom.title, lang)}</span>}
         </span>
         <span className="spacer" style={{ flex: 1 }} />
         {unit && !isBoss && !isMistakes && !isTask && (

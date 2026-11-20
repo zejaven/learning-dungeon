@@ -171,6 +171,19 @@ fully self-contained: no "as we saw above", no references to other exercises,
 and the `prompt` names its subject explicitly (e.g. "In HashMap, ..." instead
 of "In this structure, ...").
 
+## Test what an interviewer would ask, not trivia
+
+Every exercise must test something a candidate could be asked to explain or
+apply in an interview: a mechanism, a cause, a consequence, a fix, a trade-off,
+an API they would actually write. Never make an answer depend on reference
+trivia: CVE numbers, JEP numbers, exact release or patch versions ("fixed in
+5.3.18"), release years, CVSS scores, or who disclosed what. Such facts may
+appear in a `reveal` as context, and a prompt may name a vulnerability by its
+common name ("Spring4Shell") so the learner knows what it is about, but no
+option, blank or pair may require recalling them. "Why did Spring4Shell need
+JDK 9+?" is a good question (it is about `Class.getModule()`); "Type the
+Spring4Shell CVE number" and "Which versions fixed it?" are not.
+
 ## Difficulty comes from TWO axes
 
 Do not make everything hard the same way. Difficulty has two independent axes;
@@ -191,7 +204,7 @@ Put recognition FIRST and `fill_blank` LAST in each atom's `practice`; the engin
 flattens practice round-robin, so the whole practice phase ramps recognition ->
 recall. The LAST practice exercise of an atom should be a produce format
 (`fill_blank`/`word_bank`) — BUT only when the fact is nameable/computable (a
-term, method name, formula, number). A purely CONCEPTUAL judgement or
+term, method name, formula, computed value — never trivia, see above). A purely CONCEPTUAL judgement or
 misconception ("does a collision overwrite?", "is it thread-safe?") has no
 natural typed answer — keep it as `true_false`/`multiple_choice` rather than
 forcing an artificial blank. For formulas and step sequences, use a MULTI-BLANK

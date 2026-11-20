@@ -1,0 +1,80 @@
+kind: final
+order: 3
+aiProvider: claude
+aiModel: opus
+title:
+  en: |-
+    The seller API that moderates itself
+  ru: |-
+    API продавца, который сам себя модерирует
+statement:
+  en: |-
+    A marketplace lets sellers put up listings. A new listing must wait as a `DRAFT` until moderation publishes it; front-page placement (`featured`) is paid for separately; the commission is agreed per seller by sales (12% by default); `riskScore` and `moderationNote` are written by the fraud team and moderators for internal use.
+
+    Two surfaces reach `Listing`:
+
+    - `ListingApiController`: the seller app's JSON API (`POST /sellers/{sellerId}/listings` with `{"title":...,"priceCents":...}`, `GET /sellers/{sellerId}/listings/{id}`) and the public storefront (`GET /listings`, published listings only).
+    - `DashboardController`: the old HTML dashboard, whose edit form posts `title` and `priceCents` as form fields to `POST /sellers/{sellerId}/listings/{id}/edit`. A field the form leaves out keeps its stored value. It already has a binder rule.
+
+    The incident review lists what happened in one week:
+
+    1. A seller's new listing went live without moderation, on the front page, at 0% commission.
+    2. Another seller's "new listing" replaced listing 1, a road bike of seller 8, which now belongs to them.
+    3. Sellers read their own `riskScore` and the moderators' notes in the seller app, and a scraper collected the seller id, risk score and commission of every published listing from the storefront.
+    4. Through the dashboard form, a seller marked a listing as featured without paying, and another one moved a listing onto a different seller's account.
+
+    The tests send real JSON and form requests through Spring MVC (`MockMvc`) over an H2 `listings` table. `Listing` and `ListingRepository` mirror the table and are fine as they are.
+
+    Fix the two controllers so that a seller can set only the title and the price, on create and in the form; everything else on a new listing is decided by the server; the seller app shows `id`, `title`, `priceCents`, `status` and `featured`; the storefront shows `id`, `title` and `priceCents`; and the form keeps what it leaves out.
+  ru: |-
+    Маркетплейс позволяет продавцам выставлять объявления. Новое объявление должно ждать в статусе `DRAFT`, пока модерация его не опубликует; размещение на главной (`featured`) оплачивается отдельно; комиссию согласует с продавцом отдел продаж (по умолчанию 12%); `riskScore` и `moderationNote` пишут антифрод и модераторы для внутреннего пользования.
+
+    До `Listing` дотягиваются две поверхности:
+
+    - `ListingApiController`: JSON API приложения продавца (`POST /sellers/{sellerId}/listings` с `{"title":...,"priceCents":...}`, `GET /sellers/{sellerId}/listings/{id}`) и публичная витрина (`GET /listings`, только опубликованные объявления).
+    - `DashboardController`: старый HTML-кабинет, чья форма редактирования отправляет поля `title` и `priceCents` в `POST /sellers/{sellerId}/listings/{id}/edit`. Поле, которого в форме нет, сохраняет записанное значение. Правило биндера там уже есть.
+
+    Разбор инцидентов перечисляет, что случилось за неделю:
+
+    1. Новое объявление продавца вышло в продажу без модерации, на главную, с комиссией 0%.
+    2. «Новое объявление» другого продавца заменило объявление 1, шоссейный велосипед продавца 8, и теперь оно принадлежит ему.
+    3. Продавцы видят в приложении собственный `riskScore` и заметки модераторов, а скрейпер собрал с витрины id продавца, риск-скор и комиссию каждого опубликованного объявления.
+    4. Через форму кабинета один продавец сделал объявление featured без оплаты, а другой перенёс объявление на аккаунт чужого продавца.
+
+    Тесты отправляют настоящие JSON- и form-запросы через Spring MVC (`MockMvc`) поверх H2-таблицы `listings`. `Listing` и `ListingRepository` повторяют таблицу, их менять не нужно.
+
+    Почини оба контроллера так, чтобы продавец мог задать только название и цену — и при создании, и в форме; всё остальное в новом объявлении решал сервер; приложение продавца показывало `id`, `title`, `priceCents`, `status` и `featured`; витрина — `id`, `title` и `priceCents`; а форма сохраняла то, чего в ней нет.
+hints:
+  - en: |-
+      For each of the four incidents: which object did the request data land on, which component copied it there, and which list of fields decided what got through?
+    ru: |-
+      Для каждого из четырёх инцидентов: на какой объект легли данные запроса, какой компонент их туда скопировал и какой список полей решал, что пройдёт?
+  - en: |-
+      The JSON body is bound by Jackson, the form by `WebDataBinder`; the binder rule in `DashboardController` means nothing to Jackson, and Jackson's annotations mean nothing to the form binder. The "defaults" in `create` only apply when the client stays silent, and `save` treats a client-chosen `id` as "update that row". Whatever type a method returns, every getter of it is the response.
+    ru: |-
+      JSON-тело привязывает Jackson, форму — `WebDataBinder`; правило биндера в `DashboardController` для Jackson ничего не значит, а аннотации Jackson ничего не значат для биндера форм. «Значения по умолчанию» в `create` срабатывают, только если клиент промолчал, а `save` воспринимает выбранный клиентом `id` как «обнови эту строку». Какой тип метод возвращает, все его геттеры и есть ответ.
+  - en: |-
+      Four small types: a create request with `title` and `priceCents`, a form type with the same two (boxed, so a missing field is `null`), a seller view and a public view. Build the new `Listing` in code and set status, featured and commission yourself; load the listing for the form and copy only what was sent. `@JsonIgnore`/`READ_ONLY` on the entity look like a fix, but they leave `id` and `sellerId` open and change nothing for the form; adding `featured` to the denylist still leaves `sellerId`.
+    ru: |-
+      Четыре маленьких типа: запрос на создание с `title` и `priceCents`, тип формы с теми же двумя (обёрточными, чтобы отсутствующее поле было `null`), представление для продавца и публичное представление. Новый `Listing` собирай в коде и сам ставь статус, featured и комиссию; для формы загружай объявление и переноси только присланное. `@JsonIgnore`/`READ_ONLY` на сущности похожи на исправление, но оставляют открытыми `id` и `sellerId` и ничего не меняют для формы; `featured` в denylist всё ещё оставляет `sellerId`.
+debrief:
+  en: |-
+    Every incident is the same convenience: Spring copies data between HTTP and objects by property name, and the class on each side decides which names exist. OWASP API3:2023 (Broken Object Property Level Authorization) is that, in both directions.
+
+    Inbound, mass assignment. `@RequestBody Listing` let Jackson set `status`, `featured` and `commissionPercent`; "set the default if it is null" turned server-owned fields into client defaults. A client-sent `id` combined with an upsert-style `save` turned a create into an overwrite of someone else's row. The fix is a request type that lists what a seller may send, `NewListing(title, priceCents)`, and an entity built in code with every server-owned field set explicitly. With Spring Boot's default (`FAIL_ON_UNKNOWN_PROPERTIES` off) the extra keys are dropped silently. Turning that flag on would refuse them with a 400, which makes probes visible, but it is not the defence: bound onto the entity, `status` is not unknown at all.
+
+    The form goes through a different binder. `WebDataBinder` binds every parameter it can find a setter for, onto the entity the `@ModelAttribute` method loaded, including the URI variables. Its `setDisallowedFields` is a denylist that missed `featured` and `sellerId`; adding names one incident at a time is how the next one happens. A form type `ListingEdit(title, priceCents)` copied explicitly is the allowlist; `setAllowedFields("title", "priceCents")` would work for the form too, but never for a JSON body, and Jackson's `@JsonIgnore`/`READ_ONLY` never for a form.
+
+    Outbound, excessive data exposure. Returning `Listing` made every getter part of the API; the UI not showing `riskScore` is irrelevant, the response is what leaks. `@JsonIgnore` on the entity is again a denylist that keeps `sellerId` public and silently changes the input side too. Response types per audience (`SellerListingView`, `PublicListingView`) are allowlists, and a list endpoint leaks once per element.
+
+    In an interview: "Never bind or return entities at the edge. Request DTOs per use case for Jackson and form DTOs for the binder, server-owned fields set in code, response DTOs per audience, and tests that send forbidden fields and pin the exact response shape."
+  ru: |-
+    Все инциденты — одно и то же удобство: Spring копирует данные между HTTP и объектами по имени свойства, и класс с каждой стороны решает, какие имена существуют. OWASP API3:2023 (Broken Object Property Level Authorization) — это оно, в обе стороны.
+
+    На входе — mass assignment. `@RequestBody Listing` позволил Jackson выставить `status`, `featured` и `commissionPercent`; «поставь значение по умолчанию, если null» превратило поля, которыми владеет сервер, в значения по умолчанию для клиента. Присланный клиентом `id` вместе с `save` в стиле upsert превратил создание в перезапись чужой строки. Исправление — тип запроса, перечисляющий, что продавец может прислать, `NewListing(title, priceCents)`, и сущность, собранная в коде, где каждое серверное поле задано явно. При настройке Spring Boot по умолчанию (`FAIL_ON_UNKNOWN_PROPERTIES` выключен) лишние ключи молча отбрасываются. Включённый флаг отклонил бы их с 400 и сделал бы зондирование заметным, но защита не в нём: при привязке к сущности `status` вовсе не неизвестное поле.
+
+    Форма идёт через другой биндер. `WebDataBinder` привязывает каждый параметр, для которого найдёт сеттер, к сущности, загруженной методом `@ModelAttribute`, включая переменные URI. Его `setDisallowedFields` — denylist, который пропустил `featured` и `sellerId`; дописывать имена по одному инциденту — именно так случается следующий. Тип формы `ListingEdit(title, priceCents)` с явным переносом — это allowlist; `setAllowedFields("title", "priceCents")` тоже сработал бы для формы, но никогда для JSON-тела, а `@JsonIgnore`/`READ_ONLY` из Jackson — никогда для формы.
+
+    На выходе — excessive data exposure. Возврат `Listing` сделал каждый геттер частью API; то, что интерфейс не показывает `riskScore`, неважно, утекает сам ответ. `@JsonIgnore` на сущности — снова denylist, который оставляет `sellerId` публичным и заодно молча меняет входную сторону. Типы ответа для каждой аудитории (`SellerListingView`, `PublicListingView`) — это allowlist'ы, а списочный эндпоинт выдаёт лишнее по разу на каждый элемент.
+
+    На собеседовании: «Сущности на границе не привязываю и не возвращаю. DTO запроса на каждый сценарий для Jackson и DTO формы для биндера, серверные поля задаются в коде, DTO ответа под каждую аудиторию, и тесты, которые присылают запрещённые поля и фиксируют точную форму ответа».

@@ -1,0 +1,78 @@
+kind: practice
+order: 2
+aiProvider: claude
+aiModel: opus
+title:
+  en: |-
+    The settings form that reaches into billing
+  ru: |-
+    Форма настроек, которая дотягивается до биллинга
+statement:
+  en: |-
+    The account settings page is a plain HTML form. It posts `displayName`, `email`, `address.street` and `address.city` as form fields to `POST /customers/{id}/settings`; a field the form leaves out keeps its stored value. `SettingsController` already has a binder rule listing the fields of `Customer` that only the server sets.
+
+    Support and billing report three problems:
+
+    - A customer added `billing.creditLimit=1000000` to the form in DevTools, and their credit limit is now a million.
+    - The same trick with `billing.plan=ENTERPRISE` moved a free customer onto the enterprise plan.
+    - A customer typed an address they do not own into the email field, and the account still shows it as verified, so password resets go to a stranger.
+
+    ```
+    POST /customers/1/settings
+    Content-Type: application/x-www-form-urlencoded
+
+    displayName=Ann&billing.creditLimit=1000000
+    ```
+
+    The tests post forms through Spring MVC (`MockMvc`, the real `DispatcherServlet` and data binding) over an H2 `customers` table. `Customer`, its parts, `CustomerRepository` and `SettingsView` are fine as they are.
+
+    Fix `SettingsController` so that the form can change the display name, the email, the street and the city and nothing else; a changed email is stored unverified, while re-sending the unchanged email keeps it verified; and a form that leaves fields out keeps their stored values.
+  ru: |-
+    Страница настроек аккаунта — обычная HTML-форма. Она отправляет поля `displayName`, `email`, `address.street` и `address.city` в `POST /customers/{id}/settings`; поле, которого в форме нет, сохраняет записанное значение. В `SettingsController` уже есть правило биндера, перечисляющее поля `Customer`, которые задаёт только сервер.
+
+    Поддержка и биллинг сообщают о трёх проблемах:
+
+    - Клиент дописал в форму через DevTools `billing.creditLimit=1000000`, и его кредитный лимит теперь миллион.
+    - Тот же приём с `billing.plan=ENTERPRISE` перевёл бесплатного клиента на корпоративный тариф.
+    - Клиент вписал в поле email чужой адрес, и аккаунт по-прежнему показывает его подтверждённым, так что сброс пароля уходит постороннему.
+
+    ```
+    POST /customers/1/settings
+    Content-Type: application/x-www-form-urlencoded
+
+    displayName=Ann&billing.creditLimit=1000000
+    ```
+
+    Тесты отправляют формы через Spring MVC (`MockMvc`, настоящий `DispatcherServlet` и data binding) поверх H2-таблицы `customers`. `Customer`, его части, `CustomerRepository` и `SettingsView` менять не нужно.
+
+    Почини `SettingsController` так, чтобы форма меняла отображаемое имя, email, улицу и город и больше ничего; изменённый email сохранялся неподтверждённым, а повторно отправленный прежний email оставался подтверждённым; а форма без части полей сохраняла их записанные значения.
+hints:
+  - en: |-
+      The binder rule names `plan` and `creditLimit`. What is the full name of the property the attacker's form field reached, and does the rule match it?
+    ru: |-
+      Правило биндера называет `plan` и `creditLimit`. Как полностью называется свойство, до которого дошло поле формы атакующего, и совпадает ли с ним правило?
+  - en: |-
+      Form binding walks dotted paths through getters and setters: `billing.creditLimit` is `getBilling().setCreditLimit(...)`. A list of forbidden names has to anticipate every path; a list of allowed ones does not. And binding calls setters: `setEmail` knows nothing about verification, while `Customer` has a method that does.
+    ru: |-
+      Привязка формы идёт по путям через точку, через геттеры и сеттеры: `billing.creditLimit` — это `getBilling().setCreditLimit(...)`. Список запрещённых имён должен предусмотреть каждый путь, список разрешённых — нет. И привязка вызывает сеттеры: `setEmail` ничего не знает о подтверждении, а у `Customer` есть метод, который знает.
+  - en: |-
+      Bind the form onto its own type that holds only the four fields (records work, nested `address.city` included), load the customer, and copy each field that was sent, the email through `changeEmail`. An allowlist on the entity stops the billing paths but still sets the email through the setter. Copying the fields without checking for `null` wipes whatever a partial form left out.
+    ru: |-
+      Привяжи форму к собственному типу только с четырьмя полями (record подходит, вложенный `address.city` тоже), загрузи клиента и перенеси каждое присланное поле, email — через `changeEmail`. Allowlist на сущности остановит пути в billing, но email всё равно запишется сеттером. Перенос полей без проверки на `null` сотрёт всё, чего не было в неполной форме.
+debrief:
+  en: |-
+    `@ModelAttribute` is not Jackson. `WebDataBinder` takes every request parameter and walks it as a property path, so `billing.creditLimit` becomes `getBilling().setCreditLimit(1000000)`. Loading the entity first and binding onto it (the classic "load in a `@ModelAttribute` method" pattern) makes every reachable setter of the whole object graph part of the form. That is mass assignment through the form binder.
+
+    `setDisallowedFields("plan", "creditLimit")` is a denylist, and it was written for a flat class: once those fields moved into `Billing`, the patterns stopped matching anything. A denylist has to foresee every path, every nesting, every new field. That is also why the Spring4Shell workaround needed four patterns (`class.*`, `Class.*`, `*.class.*`, `*.Class.*`) and why the advice was an allowlist. `setAllowedFields` closes the paths, but binding onto the entity still goes through setters, and `setEmail` skips the rule that a new address must be confirmed again.
+
+    The fix is a form type that lists exactly what the page may change, `SettingsForm(displayName, email, AddressForm address)`, copied onto the loaded entity explicitly: only fields that were sent, and the email through `changeEmail`, so domain rules run. Parameters with no matching property, like `billing.plan`, have nowhere to go and are ignored.
+
+    In an interview: "Form binding walks property paths, so binding onto an entity exposes its whole graph. I bind onto a form DTO and map it by hand; if I must bind onto an entity, I use `setAllowedFields` in a global `@InitBinder`, never a denylist. And `setAllowedFields` does nothing for `@RequestBody`, which Jackson binds."
+  ru: |-
+    `@ModelAttribute` — это не Jackson. `WebDataBinder` берёт каждый параметр запроса и проходит его как путь к свойству, так что `billing.creditLimit` превращается в `getBilling().setCreditLimit(1000000)`. Если сначала загрузить сущность и привязывать к ней (классический приём «загрузить в методе `@ModelAttribute`»), то любой достижимый сеттер всего графа объектов становится частью формы. Это mass assignment через биндер форм.
+
+    `setDisallowedFields("plan", "creditLimit")` — это denylist, и писали его для плоского класса: как только поля переехали в `Billing`, шаблоны перестали чему-либо соответствовать. Denylist должен предусмотреть каждый путь, каждую вложенность, каждое новое поле. Поэтому же обходному решению для Spring4Shell понадобились четыре шаблона (`class.*`, `Class.*`, `*.class.*`, `*.Class.*`), а советовали allowlist. `setAllowedFields` закрывает пути, но привязка к сущности всё равно идёт через сеттеры, и `setEmail` обходит правило, что новый адрес надо подтвердить заново.
+
+    Исправление — тип формы, перечисляющий ровно то, что может менять страница, `SettingsForm(displayName, email, AddressForm address)`, и явный перенос на загруженную сущность: только присланные поля, а email — через `changeEmail`, чтобы сработали доменные правила. Параметрам без соответствующего свойства, вроде `billing.plan`, некуда попасть, и они игнорируются.
+
+    На собеседовании: «Привязка форм идёт по путям свойств, поэтому привязка к сущности открывает весь её граф. Я привязываю к DTO формы и переношу поля руками; если уж привязывать к сущности, то с `setAllowedFields` в глобальном `@InitBinder`, а не с denylist. И `setAllowedFields` ничего не делает для `@RequestBody`, его привязывает Jackson».

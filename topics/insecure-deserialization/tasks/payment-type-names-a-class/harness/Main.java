@@ -1,10 +1,9 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import taskkit.TaskApp;
 import visual.TestKit;
 
 import java.util.List;
@@ -13,7 +12,7 @@ import java.util.Map;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Hidden tests: the real Spring MVC stack and Jackson through MockMvc, over an H2 payments table. */
+/** Hidden tests: the real Spring MVC stack, Jackson and Spring Data JPA through MockMvc, over an H2 payments table. */
 public class Main {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -21,9 +20,13 @@ public class Main {
     private static MockMvc mvc;
 
     public static void main(String[] args) {
-        jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:payment-type;DB_CLOSE_DELAY=-1"));
-        jdbc.execute("create table payments (order_id varchar(40) primary key, payload varchar(2000))");
-        mvc = MockMvcBuilders.standaloneSetup(new PaymentController(new PaymentRepository(jdbc))).build();
+        // Built once, before the cases: the learner's entities, repository and
+        // controllers wired as Spring Boot would wire them.
+        TaskApp app = TaskApp.start("payment-type",
+                "create table payments (order_id varchar(40) primary key, payload varchar(2000))",
+                StoredPayment.class, PaymentRepository.class, PaymentController.class);
+        jdbc = app.jdbc();
+        mvc = app.mvc();
 
         TestKit.run(5000,
                 TestKit.test("a card payment sent with type \"card\" is accepted and read back",

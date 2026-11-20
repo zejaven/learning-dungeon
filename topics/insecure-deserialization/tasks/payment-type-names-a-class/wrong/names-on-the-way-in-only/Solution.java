@@ -4,10 +4,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,18 +50,20 @@ record PaymentRequest(String orderId, Payment method) {
 record PaymentView(String orderId, String kind, String detail) {
 }
 
-/** The payments table: one JSON payload per order. The billing service writes into it too. */
-@RequiredArgsConstructor
-class PaymentRepository {
-    private final JdbcTemplate jdbc;
+/** A row of the payments table: one JSON payload per order. The billing service writes into it too. */
+@Entity
+@Table(name = "payments")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+class StoredPayment {
+    @Id
+    private String orderId;
+    private String payload;
+}
 
-    void save(String orderId, String payload) {
-        jdbc.update("insert into payments (order_id, payload) values (?, ?)", orderId, payload);
-    }
-
-    String payload(String orderId) {
-        return jdbc.queryForObject("select payload from payments where order_id = ?", String.class, orderId);
-    }
+interface PaymentRepository extends JpaRepository<StoredPayment, String> {
 }
 
 @RestController
@@ -72,12 +79,12 @@ class PaymentController {
 
     @PostMapping
     void pay(@RequestBody PaymentRequest request) throws JsonProcessingException {
-        payments.save(request.orderId(), STORE.writerFor(Object.class).writeValueAsString(request.method()));
+        payments.save(new StoredPayment(request.orderId(), STORE.writerFor(Object.class).writeValueAsString(request.method())));
     }
 
     @GetMapping("/{orderId}")
     PaymentView show(@PathVariable String orderId) throws JsonProcessingException {
-        Object stored = STORE.readValue(payments.payload(orderId), Object.class);
+        Object stored = STORE.readValue(payments.findById(orderId).orElseThrow().getPayload(), Object.class);
         if (stored instanceof CardPayment card) {
             return new PaymentView(orderId, "card", card.getLast4());
         }

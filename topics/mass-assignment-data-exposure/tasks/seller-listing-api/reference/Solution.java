@@ -1,10 +1,13 @@
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,15 +16,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.util.List;
 
-
 /** A row of the listings table. */
+@Entity
+@Table(name = "listings")
 @Getter
 @Setter
 class Listing {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private long sellerId;
     private String title;
@@ -38,61 +42,8 @@ class Listing {
     private String moderationNote;
 }
 
-@RequiredArgsConstructor
-class ListingRepository {
-    private static final String COLUMNS =
-            "id, seller_id, title, price_cents, status, featured, commission_percent, risk_score, moderation_note";
-
-    private static final RowMapper<Listing> ROW = (rs, n) -> {
-        Listing l = new Listing();
-        l.setId(rs.getLong("id"));
-        l.setSellerId(rs.getLong("seller_id"));
-        l.setTitle(rs.getString("title"));
-        l.setPriceCents(rs.getLong("price_cents"));
-        l.setStatus(rs.getString("status"));
-        l.setFeatured(rs.getBoolean("featured"));
-        l.setCommissionPercent(rs.getInt("commission_percent"));
-        l.setRiskScore(rs.getInt("risk_score"));
-        l.setModerationNote(rs.getString("moderation_note"));
-        return l;
-    };
-
-    private final JdbcTemplate jdbc;
-
-    Listing find(long id) {
-        return jdbc.queryForObject("select " + COLUMNS + " from listings where id = ?", ROW, id);
-    }
-
-    List<Listing> findPublished() {
-        return jdbc.query("select " + COLUMNS + " from listings where status = 'PUBLISHED' order by id", ROW);
-    }
-
-    /** Inserts a listing without an id and updates the one with that id otherwise. */
-    void save(Listing l) {
-        if (l.getId() == null) {
-            GeneratedKeyHolder key = new GeneratedKeyHolder();
-            jdbc.update(con -> {
-                PreparedStatement ps = con.prepareStatement("insert into listings (seller_id, title, price_cents,"
-                        + " status, featured, commission_percent, risk_score, moderation_note)"
-                        + " values (?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
-                ps.setLong(1, l.getSellerId());
-                ps.setString(2, l.getTitle());
-                ps.setLong(3, l.getPriceCents());
-                ps.setString(4, l.getStatus());
-                ps.setBoolean(5, l.isFeatured());
-                ps.setInt(6, l.getCommissionPercent());
-                ps.setInt(7, l.getRiskScore());
-                ps.setString(8, l.getModerationNote());
-                return ps;
-            }, key);
-            l.setId(key.getKey().longValue());
-        } else {
-            jdbc.update("update listings set seller_id = ?, title = ?, price_cents = ?, status = ?, featured = ?,"
-                            + " commission_percent = ?, risk_score = ?, moderation_note = ? where id = ?",
-                    l.getSellerId(), l.getTitle(), l.getPriceCents(), l.getStatus(), l.isFeatured(),
-                    l.getCommissionPercent(), l.getRiskScore(), l.getModerationNote(), l.getId());
-        }
-    }
+interface ListingRepository extends JpaRepository<Listing, Long> {
+    List<Listing> findByStatusOrderById(String status);
 }
 
 /** What a seller sends to put up a listing; everything else is decided by the server. */
@@ -143,13 +94,13 @@ class ListingApiController {
     /** The seller app's detail screen of one of the seller's own listings. */
     @GetMapping("/sellers/{sellerId}/listings/{id}")
     SellerListingView mine(@PathVariable long sellerId, @PathVariable long id) {
-        return SellerListingView.of(listings.find(id));
+        return SellerListingView.of(listings.findById(id).orElseThrow());
     }
 
     /** The storefront: every published listing. */
     @GetMapping("/listings")
     List<PublicListingView> search() {
-        return listings.findPublished().stream().map(PublicListingView::of).toList();
+        return listings.findByStatusOrderById("PUBLISHED").stream().map(PublicListingView::of).toList();
     }
 }
 
@@ -161,7 +112,7 @@ class DashboardController {
 
     @PostMapping("/sellers/{sellerId}/listings/{id}/edit")
     SellerListingView edit(@PathVariable long id, @ModelAttribute ListingEdit form) {
-        Listing listing = listings.find(id);
+        Listing listing = listings.findById(id).orElseThrow();
         if (form.title() != null) {
             listing.setTitle(form.title());
         }

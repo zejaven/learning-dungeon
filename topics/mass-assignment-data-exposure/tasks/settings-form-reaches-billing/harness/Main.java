@@ -1,28 +1,31 @@
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import taskkit.TaskApp;
 import visual.TestKit;
 
 import java.util.List;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Hidden tests: form posts through the real Spring MVC data binding, over an in-memory H2 customers table. */
+/** Hidden tests: form posts through the real Spring MVC data binding and Spring Data JPA, over an in-memory H2 customers table. */
 public class Main {
 
     private static JdbcTemplate jdbc;
     private static MockMvc mvc;
 
     public static void main(String[] args) {
-        jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:settings-form;DB_CLOSE_DELAY=-1"));
-        jdbc.execute("create table customers (id bigint primary key, display_name varchar(50), email varchar(100),"
-                + " email_verified boolean, street varchar(100), city varchar(50), plan varchar(20),"
-                + " credit_limit bigint)");
-        mvc = MockMvcBuilders.standaloneSetup(new SettingsController(new CustomerRepository(jdbc))).build();
+        // Built once, before the cases: the learner's entities, repository and
+        // controllers wired as Spring Boot would wire them.
+        TaskApp app = TaskApp.start("settings-form",
+                "create table customers (id bigint primary key, display_name varchar(50), email varchar(100),"
+                        + " email_verified boolean, street varchar(100), city varchar(50), plan varchar(20),"
+                        + " credit_limit bigint)",
+                Customer.class, CustomerRepository.class, SettingsController.class);
+        jdbc = app.jdbc();
+        mvc = app.mvc();
 
         TestKit.run(5000,
                 TestKit.test("the form changes the display name, the street and the city",

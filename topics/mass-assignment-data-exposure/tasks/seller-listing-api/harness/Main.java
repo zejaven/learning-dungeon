@@ -1,11 +1,10 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import taskkit.TaskApp;
 import visual.TestKit;
 
 import java.util.ArrayList;
@@ -16,7 +15,7 @@ import java.util.TreeSet;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** Hidden tests: JSON and form requests through the real Spring MVC stack, over an in-memory H2 listings table. */
+/** Hidden tests: JSON and form requests through the real Spring MVC stack and Spring Data JPA, over an in-memory H2 listings table. */
 public class Main {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -24,13 +23,15 @@ public class Main {
     private static MockMvc mvc;
 
     public static void main(String[] args) {
-        jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:seller-listings;DB_CLOSE_DELAY=-1"));
-        jdbc.execute("create table listings (id bigint auto_increment primary key, seller_id bigint,"
-                + " title varchar(100), price_cents bigint, status varchar(20), featured boolean,"
-                + " commission_percent int, risk_score int, moderation_note varchar(200))");
-        ListingRepository repository = new ListingRepository(jdbc);
-        mvc = MockMvcBuilders.standaloneSetup(
-                new ListingApiController(repository), new DashboardController(repository)).build();
+        // Built once, before the cases: the learner's entities, repository and
+        // controllers wired as Spring Boot would wire them.
+        TaskApp app = TaskApp.start("seller-listings",
+                "create table listings (id bigint auto_increment primary key, seller_id bigint,"
+                        + " title varchar(100), price_cents bigint, status varchar(20), featured boolean,"
+                        + " commission_percent int, risk_score int, moderation_note varchar(200))",
+                Listing.class, ListingRepository.class, ListingApiController.class, DashboardController.class);
+        jdbc = app.jdbc();
+        mvc = app.mvc();
 
         TestKit.run(5000,
                 TestKit.test("a seller creates a draft at the standard commission",

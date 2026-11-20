@@ -91,6 +91,43 @@ class JavaCodeRunnerProjectTest {
         assertEquals("{\"text\":\"hi ann\"}", r.output().strip(), "only the program's own output");
     }
 
+    /** Lombok runs as the annotation processor for a source that imports it. */
+    @Test
+    void lombokGeneratesAccessorsAndConstructors() {
+        Assumptions.assumeTrue(repoPaths.lombokJar().isPresent(),
+                "Lombok not among the task libraries — run ./gradlew :task-libs:syncTaskLibs first");
+
+        List<ProjectFile> files = List.of(
+                new ProjectFile("Solution.java", """
+                        import lombok.Getter;
+                        import lombok.RequiredArgsConstructor;
+                        import lombok.Setter;
+                        @Getter @Setter
+                        class User { private String name; private boolean active; }
+                        @RequiredArgsConstructor
+                        class Greeter {
+                            private final String prefix;
+                            String greet(User u) { return prefix + u.getName() + (u.isActive() ? "" : " (off)"); }
+                        }
+                        """),
+                new ProjectFile("Main.java", """
+                        public class Main {
+                            public static void main(String[] a) {
+                                User u = new User();
+                                u.setName("ann");
+                                System.out.println(new Greeter("hi ").greet(u));
+                            }
+                        }
+                        """));
+
+        long started = System.nanoTime();
+        RunResult r = runner.runProject(files, "Main", 30, "256m");
+        long millis = (System.nanoTime() - started) / 1_000_000;
+        assertNull(r.error(), () -> "unexpected error: " + r.error() + "\n" + r.output());
+        assertEquals("hi ann (off)", r.output().strip());
+        System.out.println("Lombok compile + run: " + millis + " ms");
+    }
+
     @Test
     void showcaseReferenceSolutionPassesEveryHarnessCase() throws IOException {
         Assumptions.assumeTrue(repoPaths.visualRuntimeJar().isPresent(),

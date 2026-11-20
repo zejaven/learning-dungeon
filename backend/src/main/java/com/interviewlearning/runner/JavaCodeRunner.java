@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -236,6 +237,19 @@ public class JavaCodeRunner {
         }
     }
 
+    private static boolean usesLombok(List<Path> srcs) {
+        for (Path src : srcs) {
+            try {
+                if (Files.readString(src, StandardCharsets.UTF_8).contains("lombok.")) {
+                    return true;
+                }
+            } catch (IOException e) {
+                // unreadable here means javac reports it; no reason to run Lombok
+            }
+        }
+        return false;
+    }
+
     private String compileSources(List<Path> srcs, Path outDir, String classpath) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
@@ -249,12 +263,19 @@ public class JavaCodeRunner {
             // -parameters, as Spring Boot's build sets it: without it Spring MVC
             // cannot name an unannotated @PathVariable/@RequestParam and fails
             // the request.
-            List<String> options = List.of(
+            List<String> options = new ArrayList<>(List.of(
                     "-classpath", classpath,
                     "-d", outDir.toString(),
-                    "-proc:none",
-                    "-parameters"
-            );
+                    "-parameters"));
+            // Annotation processing stays off except for Lombok, and only when a
+            // source uses it: the processor costs compile time and nothing else
+            // on the classpath has any business running inside this JVM.
+            Optional<Path> lombok = usesLombok(srcs) ? repoPaths.lombokJar() : Optional.empty();
+            if (lombok.isPresent()) {
+                options.addAll(List.of("-processorpath", lombok.get().toString()));
+            } else {
+                options.add("-proc:none");
+            }
             // javac runs in-process; give it a wall-clock budget so pathological
             // sources cannot pin an HTTP thread. The pool thread is a daemon, so a
             // stuck compile cannot block JVM shutdown either.

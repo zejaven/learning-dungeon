@@ -175,7 +175,12 @@ otherwise land in the learner's output. A task run has its own limits
 (`app.code-tasks.*`, 15 s and 256 MB; a cold MockMvc + H2 run measured about
 1.5 s), and `TestKit.run(ms, ...)` raises the 1 s per-case limit (capped at
 10 s) for the first request that loads Spring's classes. Adding a library is a
-line in `task-libs/build.gradle`, plus a line in the prompt's list.
+line in `task-libs/build.gradle`, plus a line in the prompt's list. Lombok is
+one of the task libraries: `JavaCodeRunner` keeps annotation processing off
+(`-proc:none`) unless a source mentions `lombok.`, and then runs only Lombok
+(`-processorpath`, `RepoPaths.lombokJar`). The prompt asks for `@Getter
+@Setter`/`@RequiredArgsConstructor` where a Spring team would use them, records
+for DTOs, and hand-written members whenever they are what the task is about.
 
 Task units never hold the unlock frontier (`frontierIndex` skips them): running
 code is refused on the phone, so a task must not jam the lesson there. On the

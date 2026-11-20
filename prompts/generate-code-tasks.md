@@ -182,6 +182,36 @@ return List.of(r.getStatus(), jdbc.queryForObject("select count(*) from orders",
 - Code is compiled with `-parameters`, as in a Spring Boot build, so
   `@PathVariable long id` works without naming the variable.
 
+## Lombok: write the code the way a Spring team writes it
+
+**Lombok** is on the classpath too. It runs as the annotation processor when a
+file imports `lombok.*`, and the learner may use it in their solution as well.
+Write the code the way a modern Spring codebase looks, not as a textbook:
+
+- A mutable class with getters and setters (an entity, a form-backing bean)
+  gets `@Getter @Setter` on the class instead of hand-written accessors.
+- A controller, service or repository with `final` dependencies gets
+  `@RequiredArgsConstructor` instead of a hand-written constructor. The harness
+  still calls that constructor (`new OrderController(repository)`).
+- Request and response types and other value types stay `record`s: they are
+  shorter than any Lombok class.
+- Prefer `@Getter @Setter` to `@Data`, and `@Builder` only where the code
+  really builds objects field by field. No `val`/`var`, `@SneakyThrows`,
+  `@Slf4j` (there is no SLF4J) or `lombok.experimental`.
+
+Lombok must never hide the defect the task is about. When the topic is about
+`equals`/`hashCode`, immutability, defensive copies, what a setter or a
+constructor checks, or what `toString` prints, those members are written by
+hand, so the learner can see and change them. The exception is a task whose
+trap IS the Lombok annotation: `@Data` or `@EqualsAndHashCode` on a mutable
+`HashMap` key, `@Setter` on every field of an entity bound from a request,
+`@ToString` printing a password hash. Then the annotation is in the starter,
+the statement describes only the symptom, and the debrief names the annotation
+and what it generated.
+
+Lombok is compile-time only: it changes nothing about what the tests see,
+because the tests see the generated methods.
+
 ## task.yaml
 
 ```yaml
@@ -219,7 +249,9 @@ neutral, direct tone: no jokes, no "imagine you are", no praise.
 You may check your work with the JDK, for example compile the reference with
 the harness: `javac -parameters -cp <cp> -d <tmp> <draft>/<task-id>/harness/*.java
 <draft>/<task-id>/reference/Solution.java` and run `java -cp <tmp>;<cp> Main`,
-where `<cp>` is the TASK CLASSPATH given below (each case prints a line
+where `<cp>` is the TASK CLASSPATH given below (it holds the Lombok jar, so
+javac finds the processor there; add `-processorpath <the lombok jar>` if your
+javac does not) (each case prints a line
 starting with `@@TRACE@@` with `"passed"`). Put any
 scratch output outside the topics folder. The app runs the full check anyway:
 reference passes, starter compiles and fails, every `wrong/*` compiles and fails

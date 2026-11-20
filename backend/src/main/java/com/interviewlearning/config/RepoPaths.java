@@ -96,6 +96,13 @@ public class RepoPaths {
      * Validation, Spring JDBC, H2), copied into task-libs/build/libs by
      * {@code :task-libs:syncTaskLibs}. Empty until that has run.
      */
+    /** Lombok among the task libraries: the annotation processor for sources that import it. */
+    public java.util.Optional<Path> lombokJar() {
+        return taskLibJars().stream()
+                .filter(p -> p.getFileName().toString().startsWith("lombok-"))
+                .findFirst();
+    }
+
     public List<Path> taskLibJars() {
         Path libs = repoRoot.resolve("task-libs").resolve("build").resolve("libs");
         if (!Files.isDirectory(libs)) {

@@ -1,6 +1,9 @@
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -10,31 +13,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** A row of the users table. */
+@Getter
+@Setter
 class User {
     private Long id;
     private String email;
     private String displayName;
     private String role;
     private String passwordHash;
-
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
-    public String getDisplayName() { return displayName; }
-    public void setDisplayName(String displayName) { this.displayName = displayName; }
-    public String getRole() { return role; }
-    public void setRole(String role) { this.role = role; }
-    public String getPasswordHash() { return passwordHash; }
-    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }
 
+@RequiredArgsConstructor
 class UserRepository {
     private final JdbcTemplate jdbc;
-
-    UserRepository(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
 
     User find(long id) {
         return jdbc.queryForObject(
@@ -63,12 +54,9 @@ record ProfileUpdate(@Email String email, @Size(min = 1, max = 50) String displa
 /** The user's own profile: read it, and change the email or the display name. */
 @RestController
 @RequestMapping("/users")
+@RequiredArgsConstructor
 class ProfileController {
     private final UserRepository users;
-
-    ProfileController(UserRepository users) {
-        this.users = users;
-    }
 
     @GetMapping("/{id}")
     User get(@PathVariable long id) {

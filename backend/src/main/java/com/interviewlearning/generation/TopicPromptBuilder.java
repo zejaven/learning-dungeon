@@ -181,7 +181,7 @@ public class TopicPromptBuilder {
      * possible languages, the contract's "both languages" wording is meaningless,
      * so this block is the authority on coverage.
      */
-    private void appendLanguages(StringBuilder sb, List<String> languages) {
+    public static void appendLanguages(StringBuilder sb, List<String> languages) {
         String names = languages.stream().map(ContentLanguages::displayName)
                 .collect(java.util.stream.Collectors.joining(", "));
         sb.append("\n\n---\n\nLANGUAGES: ").append(names)

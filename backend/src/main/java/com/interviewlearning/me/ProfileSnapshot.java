@@ -1,0 +1,205 @@
+package com.interviewlearning.me;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The candidate's facts, read from the profile snapshot the Job Search App
+ * exports: {@code candidate-profile.md}, {@code resume.md} and
+ * {@code screening-answers.md} in the folder {@code app.me.profile-dir} names.
+ * It is the only source a {@code me} topic may take facts from.
+ *
+ * <p>The files are read on every generation, so a fresh export is picked up
+ * without a restart. They are cut into {@link Section}s so a prompt can carry
+ * the few a question needs rather than the whole profile: the outline (refs and
+ * headings, no content) goes to a cheap picker run, and only the sections it
+ * names go to the run that writes the topic.
+ */
+@Component
+public class ProfileSnapshot {
+
+    static final String PROFILE = "candidate-profile.md";
+    static final String RESUME = "resume.md";
+    static final String SCREENING = "screening-answers.md";
+
+    /**
+     * One piece of the snapshot.
+     *
+     * @param ref     short stable handle the picker answers with: {@code P3}, {@code R1}, {@code S12}
+     * @param source  the file it came from
+     * @param heading what it is about; for a screening answer, the question asked
+     * @param text    the content, heading line excluded
+     */
+    public record Section(String ref, String source, String heading, String text) {
+    }
+
+    private final String configuredDir;
+
+    public ProfileSnapshot(@Value("${app.me.profile-dir:}") String configuredDir) {
+        this.configuredDir = configuredDir == null ? "" : configuredDir.trim();
+    }
+
+    /** Why no topic can be generated right now, or empty when the snapshot is usable. */
+    public Optional<String> problem() {
+        if (configuredDir.isEmpty()) {
+            return Optional.of("The profile snapshot is not configured. Set `me.profile-dir` in "
+                    + "config/secret.yml to the folder holding " + PROFILE + " (the vault the Job "
+                    + "Search App exports to), then restart the app.");
+        }
+        Path dir = Path.of(configuredDir);
+        if (!Files.isRegularFile(dir.resolve(PROFILE))) {
+            return Optional.of("No " + PROFILE + " in " + dir.toAbsolutePath()
+                    + " (me.profile-dir). Export the profile from the Job Search App first.");
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Every section of the snapshot. The profile is required; the resume and the
+     * screening answers add to it when they are there.
+     */
+    public List<Section> sections() throws IOException {
+        Optional<String> problem = problem();
+        if (problem.isPresent()) {
+            throw new IllegalStateException(problem.get());
+        }
+        Path dir = Path.of(configuredDir);
+        return parse(read(dir.resolve(PROFILE)), read(dir.resolve(RESUME)), read(dir.resolve(SCREENING)));
+    }
+
+    private static String read(Path file) throws IOException {
+        return Files.isRegularFile(file) ? Files.readString(file, StandardCharsets.UTF_8) : "";
+    }
+
+    static List<Section> parse(String profile, String resume, String screening) {
+        List<Section> sections = new ArrayList<>();
+        sections.addAll(profileSections(profile));
+        sections.addAll(resumeSections(resume));
+        sections.addAll(screeningSections(screening));
+        return sections;
+    }
+
+    /** The outline a picker chooses from: refs and headings, never the content. */
+    public static String outline(List<Section> sections) {
+        StringBuilder sb = new StringBuilder();
+        String source = null;
+        for (Section s : sections) {
+            if (!s.source().equals(source)) {
+                source = s.source();
+                sb.append(source).append(":\n");
+            }
+            sb.append("  ").append(s.ref()).append(" — ").append(s.heading()).append("\n");
+        }
+        return sb.toString();
+    }
+
+    private static final Pattern H2_OR_H3 = Pattern.compile("^(##|###)\\s+(.+?)\\s*$");
+
+    /**
+     * candidate-profile.md: an H1 with the name and title, then H2 sections whose
+     * entries (one job, one degree) are H3s. Each H3 is its own section, named
+     * {@code "<H2> › <H3>"}, so one job can be picked without the rest.
+     */
+    private static List<Section> profileSections(String text) {
+        List<Section> out = new ArrayList<>();
+        String h2 = "";
+        String heading = "Name and title";
+        StringBuilder body = new StringBuilder();
+        for (String line : stripFrontmatter(text).split("\n", -1)) {
+            Matcher m = H2_OR_H3.matcher(line.stripTrailing());
+            if (m.matches()) {
+                add(out, "P", PROFILE, heading, body);
+                if ("##".equals(m.group(1))) {
+                    h2 = m.group(2);
+                    heading = h2;
+                } else {
+                    heading = h2.isEmpty() ? m.group(2) : h2 + " › " + m.group(2);
+                }
+            } else {
+                body.append(line).append('\n');
+            }
+        }
+        add(out, "P", PROFILE, heading, body);
+        return out;
+    }
+
+    /** resume.md is plain text: a section starts at a line in capitals (PROFESSIONAL EXPERIENCE). */
+    private static List<Section> resumeSections(String text) {
+        List<Section> out = new ArrayList<>();
+        String heading = "Header";
+        StringBuilder body = new StringBuilder();
+        for (String line : stripFrontmatter(text).split("\n", -1)) {
+            String t = line.strip();
+            if (isCapsHeading(t)) {
+                add(out, "R", RESUME, heading, body);
+                heading = t;
+            } else {
+                body.append(line).append('\n');
+            }
+        }
+        add(out, "R", RESUME, heading, body);
+        return out;
+    }
+
+    private static boolean isCapsHeading(String line) {
+        return line.length() >= 4 && line.matches("[A-Z][A-Z &/,-]*[A-Z]");
+    }
+
+    private static final Pattern SCREENING_ENTRY = Pattern.compile("^###\\s+\\d+\\.\\s+(.+?)\\s*$");
+
+    /** screening-answers.md: entries {@code ### N. <question>} followed by the answer. Text before the first is an intro and is dropped. */
+    private static List<Section> screeningSections(String text) {
+        List<Section> out = new ArrayList<>();
+        String heading = null;
+        StringBuilder body = new StringBuilder();
+        for (String line : stripFrontmatter(text).split("\n", -1)) {
+            Matcher m = SCREENING_ENTRY.matcher(line.stripTrailing());
+            if (m.matches()) {
+                if (heading != null) {
+                    add(out, "S", SCREENING, heading, body);
+                }
+                body.setLength(0);
+                heading = m.group(1);
+            } else {
+                body.append(line).append('\n');
+            }
+        }
+        if (heading != null) {
+            add(out, "S", SCREENING, heading, body);
+        }
+        return out;
+    }
+
+    /** Closes the section being collected; one with no content is not a section. */
+    private static void add(List<Section> out, String prefix, String source, String heading, StringBuilder body) {
+        String text = body.toString().strip();
+        body.setLength(0);
+        if (!text.isEmpty()) {
+            long sameFile = out.stream().filter(s -> s.source().equals(source)).count();
+            out.add(new Section(prefix + (sameFile + 1), source, heading, text));
+        }
+    }
+
+    /** The exported files open with a YAML block ({@code type}, {@code updated}, {@code source}) that is not profile content. */
+    private static String stripFrontmatter(String text) {
+        String t = text.replace("\r\n", "\n");
+        if (t.startsWith("---\n")) {
+            int end = t.indexOf("\n---", 3);
+            if (end >= 0) {
+                int next = t.indexOf('\n', end + 1);
+                return next < 0 ? "" : t.substring(next + 1);
+            }
+        }
+        return t;
+    }
+}

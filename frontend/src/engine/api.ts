@@ -453,7 +453,14 @@ export async function startGeneration(body: GenerateBody): Promise<GenTaskRef> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`Failed to start generation (${res.status})`);
+  if (!res.ok) {
+    // A refusal carries its reason (e.g. the `me` domain without a profile snapshot).
+    const reason = await res
+      .json()
+      .then((b: { error?: string }) => b.error)
+      .catch(() => undefined);
+    throw new Error(reason || `Failed to start generation (${res.status})`);
+  }
   return res.json();
 }
 

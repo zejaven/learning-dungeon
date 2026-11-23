@@ -4,6 +4,7 @@ import com.interviewlearning.ai.AiCliService;
 import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.lang.ContentLanguages;
+import com.interviewlearning.topics.PrivateDomains;
 import com.interviewlearning.theory.TheoryVersionRepository;
 import com.interviewlearning.topics.TopicDtos.BossQuestion;
 import com.interviewlearning.topics.TopicDtos.Localized;
@@ -31,6 +32,45 @@ public class AtomsPromptBuilder {
     private final RepoPaths repoPaths;
     private final TheoryVersionRepository versions;
     private final AiCliService ai;
+
+    /**
+     * Overrides the contract for a topic about the candidate. The contract is
+     * written for technical theory: it wants 8-15 atoms, code exercises and
+     * concepts to discover. Here the "theory" is one prepared answer, and what is
+     * worth drilling is its facts, so they come out right when said aloud.
+     */
+    static final String SELF_DOMAIN = """
+
+
+            ---
+
+            DOMAIN: me — this lesson is about the CANDIDATE, not about a technology. The source
+            explanation below is their own prepared answer to one interview question, with the
+            facts it rests on. This overrides the technical instructions in the contract above.
+            - Purpose: the learner must be able to say the answer aloud with every fact right.
+              Drill the facts in the "Key facts" section and the shape of the two answers.
+            - Size: 5 to 8 atoms (not 8-15), the last one still `"capstone": true`; 20 to 40
+              exercises in total. Each atom still has at least 1 discovery and 2 practice
+              exercises. One atom per group of facts (one job, the timeline, the stack, the
+              motivation, the follow-up questions), not one per sentence.
+            - Exercise types: `fill_blank` for dates, numbers, names and the key phrases of the
+              answer; `match_pairs` for employer and role, employer and stack, question and the
+              fact that answers it; `sort_steps` for the chronology and for the order of the
+              answer's parts (for a behavioural answer: situation, task, action, result);
+              `multiple_choice` and `true_false` for which fact is right and for what to avoid.
+            - Do NOT use `predict_output` or `spot_bug`, and put no code in any exercise.
+            - Every fact in an exercise, right or wrong option alike, must be checkable against
+              the source: the right one is stated there, a wrong one contradicts it. Never
+              invent a fact about the candidate to use as the correct answer.
+            - A `reveal` teaches why the fact matters to an interviewer or how it fits the
+              answer, in two or three sentences. No Mermaid diagrams.
+            - Practice exercises are reused later out of context, so each names its context in
+              the prompt: "In your answer to 'Tell me about yourself', ...". Write to the
+              learner as "you": these are their own facts.
+            - Interview wording (the answers, the questions, the key phrases to fill in) stays
+              in English in every language; prompts, feedback and reveals follow the LANGUAGES
+              block.
+            """;
 
     public AtomsPromptBuilder(RepoPaths repoPaths, TheoryVersionRepository versions, AiCliService ai) {
         this.repoPaths = repoPaths;
@@ -92,6 +132,9 @@ public class AtomsPromptBuilder {
 
         StringBuilder sb = new StringBuilder(contract);
         appendLanguages(sb, languages);
+        if (PrivateDomains.ME.equals(topic.domainId())) {
+            sb.append(SELF_DOMAIN);
+        }
         sb.append("\n\n---\n\nTOPIC:\n")
                 .append("- id: ").append(topic.id()).append("\n");
         for (String lang : languages) {

@@ -9,7 +9,11 @@ import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.NewTopicDirs;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
+import com.interviewlearning.me.SelfTopicGenerator;
+import com.interviewlearning.topics.PrivateDomains;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Streams a selected AI coding-agent run that creates a new topic plugin from a pasted
@@ -37,9 +42,11 @@ public class TopicGenController {
     private final RepoPaths repoPaths;
     private final GitAutoCommit autoCommit;
     private final ModelStamp modelStamp;
+    private final SelfTopicGenerator selfTopics;
 
     public TopicGenController(GenerationService generation, TopicPromptBuilder prompts, RepoPaths repoPaths,
-                              GitAutoCommit autoCommit, ModelStamp modelStamp) {
+                              GitAutoCommit autoCommit, ModelStamp modelStamp, SelfTopicGenerator selfTopics) {
+        this.selfTopics = selfTopics;
         this.modelStamp = modelStamp;
         this.generation = generation;
         this.prompts = prompts;
@@ -67,9 +74,12 @@ public class TopicGenController {
      * returns its task id. The client then attaches to {@code /generate/{id}/events}.
      */
     @PostMapping("/generate")
-    public Map<String, String> generate(@RequestBody GenerateRequest request) {
+    public ResponseEntity<Map<String, String>> generate(@RequestBody GenerateRequest request) {
         String domainId = request.domainId() == null || request.domainId().isBlank()
                 ? "java" : request.domainId().trim();
+        if (PrivateDomains.ME.equals(domainId)) {
+            return generateSelfTopic(request);
+        }
         // Per-domain key: with the button on every domain, two "add topic" runs
         // must not attach to each other in startOrGet.
         String key = (request.catalogId() != null && !request.catalogId().isBlank())
@@ -82,6 +92,28 @@ public class TopicGenController {
         GenerationTask task = generation.startOrGet(key, request.provider(), prompt, AiTask.GENERATE_TOPIC,
                 dirs::deleteAdded,
                 modelStamp.afterTopicRun(dirs, request.provider(), autoCommit.afterTopicRun(dirs)));
+        return ResponseEntity.ok(ref(task));
+    }
+
+    /**
+     * A topic about the candidate: its own prompt, its own (private) folder, and
+     * a run that may end with "fill in your profile" instead of a topic. Same
+     * request and same task events as any other topic, so it can be ordered from
+     * outside the app with {@code domainId: me}, {@code question} and {@code note}.
+     */
+    private ResponseEntity<Map<String, String>> generateSelfTopic(GenerateRequest request) {
+        TopicGenSpec spec = new TopicGenSpec(request.question(), null, request.categoryId(),
+                request.difficulty(), null, null, request.provider(), request.languages(),
+                PrivateDomains.ME, request.note());
+        Optional<String> refusal = selfTopics.refusal(spec);
+        if (refusal.isPresent()) {
+            // The body, not just the status: the client shows this text as the reason.
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
+        }
+        return ResponseEntity.ok(ref(selfTopics.start(spec)));
+    }
+
+    private static Map<String, String> ref(GenerationTask task) {
         return Map.of("taskId", task.id(), "key", task.key(), "status", task.status());
     }
 

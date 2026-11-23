@@ -41,6 +41,10 @@ public class GitAutoCommit {
     /** Where a topic run may also add a {@code visual.Visual*} model and its test. */
     private static final String VISUAL_RUNTIME = "visual-runtime";
 
+    /** What the task log says when everything a run wrote sits in the private topic root. */
+    static final String PRIVATE = "Not committed: private topics stay out of Git.";
+
+    private final RepoPaths repoPaths;
     private final Path root;
     private final boolean enabled;
     private final String gitCommand;
@@ -48,6 +52,7 @@ public class GitAutoCommit {
     public GitAutoCommit(RepoPaths repoPaths,
                          @Value("${app.generation.auto-commit:true}") boolean enabled,
                          @Value("${app.update.git-command:git}") String gitCommand) {
+        this.repoPaths = repoPaths;
         this.root = repoPaths.repoRoot();
         this.enabled = enabled;
         this.gitCommand = gitCommand == null || gitCommand.isBlank() ? "git" : gitCommand.trim();
@@ -73,6 +78,9 @@ public class GitAutoCommit {
             if (added.isEmpty()) {
                 return "Not committed: another topic generation is running, so its folder cannot be told apart.";
             }
+            if (repoPaths.isPrivate(dirs.topicsDir())) {
+                return PRIVATE;
+            }
             List<String> paths = new ArrayList<>();
             for (String name : added.get()) {
                 paths.add(relative(dirs.topicsDir().resolve(name)));
@@ -90,11 +98,19 @@ public class GitAutoCommit {
         if (!active()) {
             return null;
         }
+        // The private root is also in .gitignore, but that is one edit away from
+        // publishing a profile: this is the check that does not depend on it.
         List<String> rel = new ArrayList<>();
+        boolean skippedPrivate = false;
         for (Path p : paths) {
-            if (Files.exists(p)) {
+            if (repoPaths.isPrivate(p)) {
+                skippedPrivate = true;
+            } else if (Files.exists(p)) {
                 rel.add(relative(p));
             }
+        }
+        if (rel.isEmpty() && skippedPrivate) {
+            return PRIVATE;
         }
         return commit(message, rel);
     }

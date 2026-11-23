@@ -71,6 +71,11 @@ class TopicContractTest {
             if (!domainId.isBlank() && !domainId.matches("[a-z0-9]+(-[a-z0-9]+)*")) {
                 errs.add("topic.yaml: domainId '" + domainId + "' must be kebab-case lowercase");
             }
+            // This test only walks the public root, so any topic it sees is committed.
+            if (PrivateDomains.isPrivate(domainId)) {
+                errs.add("topic.yaml: domain '" + domainId + "' is private; its topics belong in "
+                        + "topics-private/, never in topics/ (which is committed to Git)");
+            }
             if (str(meta, "categoryId").isBlank()) {
                 errs.add("topic.yaml: categoryId is missing (required for catalog placement)");
             }

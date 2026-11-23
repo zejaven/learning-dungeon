@@ -84,6 +84,36 @@ class GitAutoCommitTest {
     }
 
     @Test
+    void aPrivateTopicIsNeverCommittedEvenWithoutGitignore() throws Exception {
+        // No .gitignore in this repo: the skip must not depend on it.
+        NewTopicDirs dirs = NewTopicDirs.snapshot(repo.resolve("topics-private"), "add-topic:me",
+                () -> List.of("add-topic:me"));
+        Supplier<String> commit = autoCommit.afterTopicRun(dirs);
+        write("topics-private/me-intro/topic.yaml", "id: me-intro\n");
+        write("topics-private/me-intro/learning-atoms.json", "{}\n");
+
+        assertEquals(GitAutoCommit.PRIVATE, commit.get());
+        assertEquals(GitAutoCommit.PRIVATE, autoCommit.commitPaths("generate the me-intro lesson",
+                repo.resolve("topics-private/me-intro/learning-atoms.json")));
+        assertEquals("init", git("log", "-1", "--format=%s").trim());
+        assertEquals("", git("ls-files", "topics-private"));
+    }
+
+    @Test
+    void aPrivatePathDoesNotRideAlongWithAPublicOne() throws Exception {
+        write("topics/hashmap/learning-atoms.json", "{}\n");
+        write("topics-private/me-intro/topic.yaml", "id: me-intro\n");
+
+        String line = autoCommit.commitPaths("generate the hashmap lesson",
+                repo.resolve("topics/hashmap/learning-atoms.json"),
+                repo.resolve("topics-private/me-intro/topic.yaml"));
+
+        assertTrue(line.startsWith("Committed "), line);
+        assertEquals(List.of("topics/hashmap/learning-atoms.json"),
+                git("show", "--name-only", "--format=", "HEAD").lines().toList());
+    }
+
+    @Test
     void switchedOffItDoesNothing() throws Exception {
         GitAutoCommit off = new GitAutoCommit(new RepoPaths(repo.toString()), false, "git");
         write("topics/hashmap/learning-atoms.json", "{}\n");

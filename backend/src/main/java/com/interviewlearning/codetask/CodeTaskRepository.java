@@ -103,7 +103,7 @@ public class CodeTaskRepository {
     }
 
     public Path tasksDir(String topicId) {
-        return repoPaths.topicsDir().resolve(topicId).resolve(TASKS_DIR);
+        return repoPaths.topicDir(topicId).resolve(TASKS_DIR);
     }
 
     /** Reads one task folder, wherever it lives; empty (with a warning) when it is broken. */

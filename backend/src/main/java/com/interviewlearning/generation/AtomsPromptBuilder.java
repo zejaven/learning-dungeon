@@ -45,7 +45,7 @@ public class AtomsPromptBuilder {
 
     /** The current learning-atoms.json contents, or null if there is no lesson to augment. */
     public String readExistingAtoms(String topicId) {
-        Path file = repoPaths.topicsDir().resolve(topicId).resolve("learning-atoms.json");
+        Path file = repoPaths.topicDir(topicId).resolve("learning-atoms.json");
         if (!Files.exists(file)) {
             return null;
         }
@@ -88,7 +88,7 @@ public class AtomsPromptBuilder {
         }
 
         String model = ai.modelFor(provider, AiTask.GENERATE_ATOMS);
-        Path output = repoPaths.topicsDir().resolve(topic.id()).resolve("learning-atoms.json");
+        Path output = repoPaths.topicDir(topic.id()).resolve("learning-atoms.json");
 
         StringBuilder sb = new StringBuilder(contract);
         appendLanguages(sb, languages);

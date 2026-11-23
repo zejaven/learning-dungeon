@@ -204,7 +204,7 @@ public class VersionController {
             }
             if (versionNo <= 1) {
                 writeExplanationFile(id, lang, text);
-                Path topicDir = repoPaths.topicsDir().resolve(id);
+                Path topicDir = repoPaths.topicDir(id);
                 autoCommit.commitPaths("translate the " + id + " theory into " + ContentLanguages.englishName(lang),
                         topicDir.resolve("explanation." + lang + ".md"), topicDir.resolve("topic.yaml"));
             } else {
@@ -223,7 +223,7 @@ public class VersionController {
 
     /** Writes topics/&lt;id&gt;/explanation.&lt;lang&gt;.md and declares the language. */
     private void writeExplanationFile(String topicId, String lang, String text) throws IOException {
-        Path topicDir = repoPaths.topicsDir().resolve(topicId);
+        Path topicDir = repoPaths.topicDir(topicId);
         Path file = topicDir.resolve("explanation." + lang + ".md");
         // Match the line endings of a sibling explanation so the folder stays consistent.
         String eol = "\n";

@@ -90,7 +90,7 @@ public class CodeTaskGenerator {
 
     /** Starts (or returns the running) generation for the topic. Call {@link #refusal} first. */
     public GenerationTask start(TopicDetail topic, String provider, String comment) {
-        Path tasksDir = repoPaths.topicsDir().resolve(topic.id()).resolve("tasks");
+        Path tasksDir = repoPaths.topicDir(topic.id()).resolve("tasks");
         return generation.startJob(key(topic.id()), provider, AiTask.GENERATE_TASKS,
                 steps -> run(topic, provider, comment, steps),
                 () -> autoCommit.commitPaths("generate code tasks for " + topic.id(), tasksDir));
@@ -103,7 +103,7 @@ public class CodeTaskGenerator {
         Set<String> takenIds = existing.stream().map(CodeTask::id).collect(Collectors.toSet());
         boolean hasFinal = existing.stream().anyMatch(CodeTask::isFinal);
 
-        Path draft = repoPaths.topicsDir().resolve(topic.id()).resolve(DRAFT_DIR);
+        Path draft = repoPaths.topicDir(topic.id()).resolve(DRAFT_DIR);
         deleteRecursively(draft);
         Files.createDirectories(draft);
         try {

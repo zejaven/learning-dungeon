@@ -19,11 +19,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -50,15 +52,25 @@ public class TopicRepository {
     }
 
     public List<TopicSummary> listTopics() {
-        Path dir = repoPaths.topicsDir();
-        if (!Files.isDirectory(dir)) {
-            return List.of();
-        }
         List<TopicSummary> result = new ArrayList<>();
+        // A folder name is a topic's id in both roots; the public root is listed
+        // first, so a private folder of the same name is the one left out.
+        Set<String> seen = new HashSet<>();
+        for (Path dir : repoPaths.topicRoots()) {
+            listRoot(dir, seen, result);
+        }
+        return result;
+    }
+
+    private void listRoot(Path dir, Set<String> seen, List<TopicSummary> result) {
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
         try (Stream<Path> entries = Files.list(dir)) {
             entries.filter(Files::isDirectory)
                     .filter(p -> Files.exists(p.resolve("topic.yaml")))
                     .sorted()
+                    .filter(p -> seen.add(p.getFileName().toString()))
                     .forEach(p -> loadYaml(p.resolve("topic.yaml")).ifPresent(meta ->
                             result.add(new TopicSummary(
                                     str(meta, "id", p.getFileName().toString()),
@@ -80,9 +92,8 @@ public class TopicRepository {
                                     Files.isDirectory(p.resolve(TASKS_DIR))
                             ))));
         } catch (IOException e) {
-            log.warn("Failed to list topics: {}", e.getMessage());
+            log.warn("Failed to list topics in {}: {}", dir, e.getMessage());
         }
-        return result;
     }
 
     /** True when tasks/ holds at least one task folder, not just the generator's .none verdict. */
@@ -101,7 +112,7 @@ public class TopicRepository {
         if (id == null || !id.matches("[a-zA-Z0-9_-]+")) {
             return Optional.empty(); // guard against path traversal in the topic id
         }
-        Path topicDir = repoPaths.topicsDir().resolve(id);
+        Path topicDir = repoPaths.topicDir(id);
         Path yaml = topicDir.resolve("topic.yaml");
         if (!Files.exists(yaml)) {
             return Optional.empty();
@@ -334,7 +345,7 @@ public class TopicRepository {
      * learner's solution but is never sent to the frontend.
      */
     public List<ProjectFile> harnessFiles(String topicId) {
-        Path harness = repoPaths.topicsDir().resolve(topicId).resolve("harness");
+        Path harness = repoPaths.topicDir(topicId).resolve("harness");
         if (!Files.isDirectory(harness)) {
             return List.of();
         }

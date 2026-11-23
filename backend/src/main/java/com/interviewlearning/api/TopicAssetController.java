@@ -48,8 +48,13 @@ public class TopicAssetController {
 
     @GetMapping("/{id}/assets/{*path}")
     public ResponseEntity<byte[]> asset(@PathVariable String id, @PathVariable String path) {
-        Optional<Path> resolved = resolveAsset(repoPaths.topicsDir(), id, path);
-        if (resolved.isEmpty() || !Files.isRegularFile(resolved.get())) {
+        // The same checks run against each topic root; the first one holding the file serves it.
+        Optional<Path> resolved = repoPaths.topicRoots().stream()
+                .map(root -> resolveAsset(root, id, path))
+                .flatMap(Optional::stream)
+                .filter(Files::isRegularFile)
+                .findFirst();
+        if (resolved.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         Path file = resolved.get();

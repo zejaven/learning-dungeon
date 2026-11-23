@@ -58,6 +58,6 @@ public class LearningAtomsRepository {
     }
 
     private Path file(String topicId) {
-        return repoPaths.topicsDir().resolve(topicId).resolve(FILE_NAME);
+        return repoPaths.topicDir(topicId).resolve(FILE_NAME);
     }
 }

@@ -70,7 +70,7 @@ public class LessonGenerator {
 
     /** Starts (or returns the running) lesson generation for the topic with an already built prompt. */
     public GenerationTask start(String topicId, String provider, String prompt) {
-        Path file = repoPaths.topicsDir().resolve(topicId).resolve("learning-atoms.json");
+        Path file = repoPaths.topicDir(topicId).resolve("learning-atoms.json");
         return generation.startJob(key(topicId), provider, AiTask.GENERATE_ATOMS,
                 steps -> run(topicId, prompt, steps),
                 () -> {
@@ -80,7 +80,7 @@ public class LessonGenerator {
     }
 
     String run(String topicId, String prompt, GenerationService.Steps steps) throws IOException {
-        Path file = repoPaths.topicsDir().resolve(topicId).resolve("learning-atoms.json");
+        Path file = repoPaths.topicDir(topicId).resolve("learning-atoms.json");
         byte[] original = Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
         String message = generateAndCheck(file, topicId, prompt, steps);
         if (steps.cancelled()) {

@@ -64,8 +64,44 @@ public class RepoPaths {
         return repoRoot;
     }
 
+    /** The public topic root, committed to Git. New topics of every public domain are created here. */
     public Path topicsDir() {
         return repoRoot.resolve("topics");
+    }
+
+    /**
+     * The private topic root, ignored by Git: topics built from the user's own
+     * profile (the {@code me} domain) live here so they never reach the public
+     * repository. It sits inside the repo because every AI CLI runs with the repo
+     * root as its working directory.
+     */
+    public Path privateTopicsDir() {
+        return repoRoot.resolve("topics-private");
+    }
+
+    /** Both topic roots, the public one first: it wins when an id exists in both. */
+    public List<Path> topicRoots() {
+        return List.of(topicsDir(), privateTopicsDir());
+    }
+
+    /**
+     * The folder of topic {@code id} in whichever root holds it. An id found in
+     * neither resolves into the public root, so a read of it fails as a missing
+     * topic always did. Callers validate {@code id}; this only picks the root.
+     */
+    public Path topicDir(String id) {
+        for (Path root : topicRoots()) {
+            Path dir = root.resolve(id);
+            if (Files.isDirectory(dir)) {
+                return dir;
+            }
+        }
+        return topicsDir().resolve(id);
+    }
+
+    /** True for a path inside the private topic root: nothing there may be committed. */
+    public boolean isPrivate(Path path) {
+        return path.toAbsolutePath().normalize().startsWith(privateTopicsDir());
     }
 
     public Path promptsDir() {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchVoiceStatus, transcribeVoice, warmupVoice, type VoiceStatus } from '@app/engine/api';
-import { ui, useLang } from '@app/i18n';
+import { ui, useLang, type Lang } from '@app/i18n';
 
 /** Long enough for any spoken answer; a forgotten recording stops by itself. */
 const MAX_SECONDS = 10 * 60;
@@ -20,7 +20,8 @@ type Phase = 'idle' | 'recording' | 'transcribing';
 /**
  * Dictate an answer: records until Stop (pauses never end it), then the PC
  * transcribes the whole recording at once with Whisper, which punctuates by
- * meaning rather than by silence. The model follows the UI language.
+ * meaning rather than by silence. The model follows the UI language, unless
+ * `speechLang` says the answer is spoken in another one.
  *
  * The microphone is only offered in a secure context (https via Tailscale, or
  * localhost); over plain http on the LAN the button explains why it is off.
@@ -29,12 +30,17 @@ export function VoiceInputButton({
   question,
   disabled,
   onText,
+  speechLang,
 }: {
   question: string;
   disabled: boolean;
   onText: (text: string) => void;
+  /** The language being spoken, when it differs from the UI language (a domain's `answerLang`). */
+  speechLang?: Lang;
 }) {
   const lang = useLang((s) => s.lang);
+  // Labels and errors stay in the UI language; only recognition follows the speech.
+  const heard = speechLang ?? lang;
   const [available, setAvailable] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   const [seconds, setSeconds] = useState(0);
@@ -91,7 +97,7 @@ export function VoiceInputButton({
     };
     recorder.current = r;
     r.start();
-    warmupVoice(lang);
+    warmupVoice(heard);
     startedAt.current = Date.now();
     setSeconds(0);
     setPhase('recording');
@@ -117,7 +123,7 @@ export function VoiceInputButton({
     }
     setPhase('transcribing');
     try {
-      const text = (await transcribeVoice(audio, lang, question)).trim();
+      const text = (await transcribeVoice(audio, heard, question)).trim();
       if (text) onText(text);
       else setError(ui('voiceNothingHeard', lang));
     } catch (e) {

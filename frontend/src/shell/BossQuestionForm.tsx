@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveBossAnswer, streamSse } from '@app/engine/api';
+import { domainById, domainOf } from '@app/domains';
 import { useAi } from '@app/engine/aiStore';
 import { parseTextDelta } from '@app/engine/aiStream';
 import { useOffline } from '@app/engine/offlineStore';
@@ -63,6 +64,8 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
   const hasLesson = useStore((s) => !!s.topic?.hasAtoms);
   const provider = useAi((s) => s.selectedProvider);
   const lang = useLang((s) => s.lang);
+  // The verdict is read in the UI language; the answer may be spoken in the domain's own.
+  const answerLang = useStore((s) => (s.topic ? domainById(domainOf(s.topic)).answerLang : undefined));
   // AI grading runs on the PC, so this one screen genuinely needs the network.
   const online = useOffline((s) => s.online);
 
@@ -232,6 +235,7 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
             question={questionText}
             disabled={busy}
             onText={dictate}
+            speechLang={answerLang}
           />
         )}
       </div>

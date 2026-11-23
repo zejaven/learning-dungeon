@@ -1,4 +1,4 @@
-import type { Localized } from './i18n';
+import type { Lang, Localized } from './i18n';
 
 /**
  * Subject areas ("domains") the app can teach. Each topic declares its domain
@@ -12,6 +12,13 @@ export interface Domain {
   /** App title shown in the header while this domain is active. */
   title: Localized;
   icon: string;
+  /**
+   * The language answers in this domain are SPOKEN in, when it is not the UI
+   * language: `me` rehearses interview answers in English whatever language the
+   * app is read in. Voice input picks its Whisper model by language, so without
+   * this an English answer under a Russian UI goes to the Russian model.
+   */
+  answerLang?: Lang;
 }
 
 export const DOMAINS: Domain[] = [
@@ -29,6 +36,13 @@ export const DOMAINS: Domain[] = [
     id: 'qa',
     title: { en: 'QA Interview Prep', ru: 'Подготовка к собеседованию QA' },
     icon: '🐛',
+  },
+  {
+    // Private: topics live in topics-private/, outside Git (see AGENTS.md).
+    id: 'me',
+    title: { en: 'About Me', ru: 'О себе' },
+    icon: '🙋',
+    answerLang: 'en',
   },
 ];
 

@@ -42,10 +42,51 @@ your role in the payments migration at <employer>", not "more detail on
 experience". Then end the run. A thin or generic answer is worse than no topic,
 because the candidate would rehearse it.
 
-Enough means: a 90-second answer can be built whose every claim is in the
-profile. A missing nice-to-have is not a reason to stop; a missing core fact is
-(the question asks about salary and there is no figure; it asks about a project
-and the profile has only its name).
+Decide this BEFORE writing anything, with the test below. Stopping is the
+expected outcome whenever the test fails, not a last resort: the candidate would
+rather fill in the profile once than rehearse an answer that falls apart at the
+first follow-up.
+
+**The test.** Break the question, and each other wording of it you were given,
+into what it actually asks. For each part, find the profile line that answers
+it. A part is answered only by a statement about what THE CANDIDATE did, decided
+or measured. These do not count as answers:
+
+- A name without the substance. "Idempotent payment finalization" says the
+  finalization was idempotent; it does not say HOW it was made idempotent. If
+  the question asks how, the profile must say how.
+- What a product or technology does in general. That Stripe verifies webhook
+  signatures, or that 3DS adds a bank challenge, is true of everyone's
+  integration and says nothing about this candidate. You may use such knowledge
+  to explain a term in half a sentence, never to carry a part of the answer.
+- What is typical or likely for such a project, and anything inferred from a job
+  title, a stack or a duration.
+- The candidate's draft answer or the notes, where the profile does not back
+  them up.
+
+Stop when ANY of these holds:
+
+1. A part of the main question has no answering profile line. "How were you
+   involved" needs the candidate's own role and share of the work; "how did you
+   make sure" needs the mechanism or the check; "what was the result" needs a
+   number or an outcome.
+2. Two or more of the other wordings you were given cannot be answered from the
+   profile. They are the follow-ups a real interviewer asked or will ask.
+3. The notes say a fact is missing or was not remembered, and the profile does
+   not contain it either.
+4. The 90-second answer, with every sentence that is not a profile fact about
+   the candidate struck out, no longer answers the question or drops below about
+   120 words. Padding with general knowledge to reach the length is exactly what
+   this rule forbids.
+
+A missing nice-to-have is still not a reason to stop: an extra number that would
+make a good answer better, a detail no wording asks about. List such things at
+the end of the `## What to avoid` section under "Worth adding to the profile"
+and write the topic.
+
+In `.missing.md`, put first the facts whose absence triggered the stop, then
+the nice-to-haves. Name each one so the candidate can answer it from memory:
+the question it would answer, and the job or project it belongs to.
 
 ## What to create
 
@@ -163,7 +204,9 @@ Check, and fix what fails:
    folder name, and nothing was written under `topics/`.
 2. Every date, employer, title, technology and number in both answers and in
    the follow-up answers appears in `## Key facts`, and every key fact appears
-   in the PROFILE FACTS block.
+   in the PROFILE FACTS block. If this check, or rule 4 of the stop test, fails
+   now that the answers are written, delete the folder you created and write
+   `topics-private/.missing.md` instead: stopping late is still right.
 3. The 30-second answer is 60-80 words and the 90-second answer 180-230.
 4. `quiz.yaml` parses, has the main question first, and every entry carries
    every language key.

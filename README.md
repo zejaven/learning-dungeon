@@ -23,8 +23,9 @@ visual-runtime/  Dependency-free Java learning models (e.g. VisualHashMap) that 
 frontend/        React + TypeScript + Vite + Monaco + Mermaid shell, stores, and visual primitives
 topics/<id>/     One folder per topic (163+ today): metadata, explanations, code,
                  missions, boss-fight questions, an optional learning-atoms.json lesson, visualizer
-prompts/         Strict generation contracts (add-topic.md, topic-contract.md,
-                 generate-learning-atoms.md, mermaid-guide.md)
+topics-private/  Topics of the private "me" domain; git-ignored, created on first use
+prompts/         Strict generation contracts (add-topic.md, add-self-topic.md,
+                 topic-contract.md, generate-learning-atoms.md, mermaid-guide.md)
 launcher/        Packaged tray run: build-app.ps1, tray.ps1, update.ps1, install-shortcut.ps1
 config/          secret.example.yml → copy to secret.yml for local DB credentials
 ```
@@ -48,6 +49,37 @@ default view from the long-form explanation to a **micro-actions lesson**:
 prediction-first exercises, ending in the topic's Boss Fight. Practice exercises
 of fully completed lessons feed a global, cross-topic **review** pool (`#/review`)
 with wrong-answer requeueing.
+
+## Private domain: me
+
+Besides the technical domains there is a private one, **me** ("About Me"): each
+topic prepares one interview question about the candidate — tell me about
+yourself, a project, why this role, salary, visa.
+
+- **Outside Git**: its topics live in `topics-private/`, which is in
+  `.gitignore`. The auto-commit skips that folder on its own, and a `me` topic
+  found under `topics/` fails the contract test, so nothing personal reaches the
+  repository. The domain is hidden from GitHub only; it is visible in the app,
+  on the phone too.
+- **Generated from the profile**: the facts come from the profile snapshot the
+  Job Search App exports (`candidate-profile.md`, `resume.md`,
+  `screening-answers.md`). Point `me.profile-dir` in `config/secret.yml` at that
+  folder. Only the sections a question needs are sent to the AI, and the
+  contract (`prompts/add-self-topic.md`) forbids inventing facts: when the
+  profile lacks what an honest answer needs, no topic is created and the run
+  ends with the list of facts to add.
+- **What a topic holds**: the question and its other wordings, a 30-second and
+  a 90-second reference answer in English, the key facts behind them, follow-up
+  questions with answers, and what to avoid. A lesson then drills those facts
+  (dates, employers, stack, the order of the answer) and feeds the review pool.
+- **Spoken Boss Fight**: the question is asked as in an interview, the answer is
+  dictated (recognised in English whatever the UI language) and graded by a
+  recruiter's rules against the reference: facts must match, the structure must
+  hold (STAR for behavioural questions), the length should be 60–120 seconds.
+- **Ordering a topic from outside**: `POST /api/topics/generate` with
+  `{"domainId": "me", "question": "...", "note": "..."}`, where `note` is the
+  context of the question, e.g. how it was answered in a real interview. One
+  `me` generation runs at a time; check `GET /api/topics/generate/active` first.
 
 ## Prerequisites
 

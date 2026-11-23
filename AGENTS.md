@@ -22,6 +22,7 @@ The architecture is intentionally split:
 - `topics/<id>/`: content plugins. A topic folder defines metadata, explanations,
   starter/example code, missions, boss-fight questions, an optional
   `learning-atoms.json` micro-lesson, and sometimes a visualizer.
+- `topics-private/<id>/`: the same, for the private `me` domain; git-ignored.
 - `prompts/`: strict contracts for generated topics. Treat these as source of
   truth when adding or repairing topics.
 
@@ -34,8 +35,9 @@ The app is multi-domain: a "domain" is a subject area above categories, and the
 home screen shows one domain at a time. Current domains: `java` (the original
 interview prep, with the static question catalog), `ndm` (the IT8516
 "Network Design and Management" university course, imported as theory topics),
-and `qa` (QA interview prep, theory topics parsed from the user's question
-base; ids prefixed `qa-`).
+`qa` (QA interview prep, theory topics parsed from the user's question
+base; ids prefixed `qa-`), and the private `me` (questions about the candidate;
+see The private `me` domain below).
 
 - A topic declares its domain via `domainId` in `topic.yaml`. An absent
   `domainId` means `java`, so all legacy topics are unaffected.
@@ -63,6 +65,66 @@ base; ids prefixed `qa-`).
 - Non-programming domains use `mode: theory` topics (explanation + Boss Fight);
   their explanations may embed images from `topics/<id>/images/`, served by
   `GET /api/topics/{id}/assets/**`.
+
+### The private `me` domain
+
+`me` ("About Me") holds interview questions about the candidate, answered from
+their real profile, so its topics must never reach the public repository. It is
+private from GitHub only: the app shows it like any domain, the phone included.
+
+- There are TWO topic roots: `topics/` and the git-ignored `topics-private/`
+  (`RepoPaths.topicRoots()`). Anything that reads or writes a topic by id goes
+  through `RepoPaths.topicDir(id)`, which finds the root holding it (public
+  first); `TopicRepository.listTopics()` merges both. `topicsDir()` is left for
+  what is public by nature: where technical topics are CREATED. A new by-id
+  call site written as `topicsDir().resolve(id)` silently breaks for every
+  private topic and no test would notice — `TopicRootsTest` pins the lookup,
+  not its callers.
+- Privacy is decided by the ROOT a path is in, not by a topic's domain:
+  `GitAutoCommit` drops every path under `privateTopicsDir()` (`isPrivate`),
+  for the topic, its lesson and a translated version alike, and it does so
+  without relying on `.gitignore` (`GitAutoCommitTest` runs with none).
+  `topics/PrivateDomains` only says which domains must be created there, and
+  `TopicContractTest` fails on a private-domain topic found under `topics/`.
+- The contract tests walk `topics/` only, so a private topic is validated by
+  nothing but `SelfTopicGenerator.problems` at creation. Keep that check; it is
+  why a generated topic that breaks the shape is discarded, not kept.
+- Generation is the `me` package (`me/SelfTopicGenerator`, key `add-topic:me`),
+  entered from the ordinary `POST /api/topics/generate` when `domainId` is
+  `me`. It does not use `prompts/add-topic.md` plus a DOMAIN block: it has its
+  own contract, `prompts/add-self-topic.md`, and is a `startJob` because it
+  must be able to end WITHOUT a topic. Steps: a read-only picker run sees the
+  profile's outline (`ProfileSnapshot.outline`, headings only) and names the
+  sections the question needs, only those go into the prompt (an unreadable
+  picker answer sends everything); the AI writes `topics-private/<id>/`, or
+  `topics-private/.missing.md` when the facts are not enough, and then the task
+  ends as `error` carrying that list; a `me-*` folder written under `topics/`
+  is moved to the private root before anything else; exactly one valid topic
+  must result or all of it is deleted; then the lesson generation starts by
+  itself. `SelfTopicGeneratorTest` pins each of these with a fake AI.
+- The profile is `me/ProfileSnapshot`: the folder `app.me.profile-dir`
+  (`me.profile-dir` in `config/secret.yml`) with `candidate-profile.md`
+  (required), `resume.md` and `screening-answers.md`, as the Job Search App
+  exports them. It is read per generation and pasted into the prompt; the AI is
+  never pointed at the folder, which lies outside its working directory.
+  Without it the endpoint answers 409 with `{"error": ...}`, which
+  `startGeneration` shows as the reason.
+- Grading: `AssistantController`'s `DomainVoice` has an optional `rubric`. For
+  `me` it REPLACES the knowledge rules ("the reference is not a checklist"):
+  the topic's explanation is the candidate's own reference answer, so its key
+  facts are required, contradicting it is an error, and length counts — the
+  backend measures the answer's words into seconds at 140 wpm
+  (`EvaluationPromptTest`). There is deliberately no reference-answer field in
+  `quiz.yaml`.
+- `answerLang` in `frontend/src/domains.ts` is the language answers are SPOKEN
+  in; `BossQuestionForm` passes it to `VoiceInputButton` as `speechLang`,
+  because Whisper's model follows the language and an English answer under a
+  Russian UI would go to the Russian model. The verdict stays in the UI
+  language.
+- Lessons: `AtomsPromptBuilder.SELF_DOMAIN` overrides the technical lesson
+  contract for a `me` topic (5-8 atoms, facts instead of code, every practice
+  prompt names its context). Lessons of this domain are checked by no test
+  either.
 
 ### Learn by micro-actions
 

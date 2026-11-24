@@ -5,6 +5,8 @@ to over stdin/stdout, one JSON object per line, so there is no port to guard:
 
   -> {"id": "1", "audio": "C:/.../rec.webm", "lang": "ru", "prompt": "HashMap, ..."}
   <- {"id": "1", "text": "..."}            or  {"id": "1", "error": "..."}
+     with "timing": true in the request, also
+     "timing": {"audioSeconds": 98.2, "speechStart": 2.1, "speechEnd": 95.0, "gaps": [1.4, 6.2]}
   -> {"id": "2", "cmd": "warmup", "lang": "en"}
   <- {"id": "2", "ok": true}
 
@@ -119,7 +121,17 @@ class Models:
         return self.model, lang
 
 
-def transcribe(models: Models, audio: str, lang: str, prompt: str) -> str:
+# Shorter silences between words are breathing, not pauses; the backend grades the rest.
+MIN_GAP_SECONDS = 1.0
+
+
+def transcribe(models: Models, audio: str, lang: str, prompt: str, timing: bool = False) -> dict:
+    """The text, and with `timing` when its words were spoken.
+
+    VAD cuts the silence out of what Whisper hears, but faster-whisper maps
+    every timestamp back onto the original recording, so the pauses can still
+    be measured from the gaps between words.
+    """
     model, lang = models.get(lang)
     samples = read_audio(audio)
     started = time.time()
@@ -130,11 +142,31 @@ def transcribe(models: Models, audio: str, lang: str, prompt: str) -> str:
         vad_filter=True,                  # silence is cut out, so a pause does not split the text
         condition_on_previous_text=True,  # one answer: keep punctuation flowing across windows
         initial_prompt=prompt or None,    # the question's terms: English words inside Russian speech
+        word_timestamps=timing,           # only a spoken-answer grading needs them; they cost time
     )
-    parts = [s.text.strip() for s in segments if s.text.strip() and not HALLUCINATION.match(s.text)]
-    text = " ".join(parts)
-    log(f"{lang}: {len(samples) / 16000:.1f}s of audio -> {len(text)} chars in {time.time() - started:.1f}s")
-    return text
+    kept = [s for s in segments if s.text.strip() and not HALLUCINATION.match(s.text)]
+    reply = {"text": " ".join(s.text.strip() for s in kept)}
+    audio_seconds = len(samples) / 16000
+    if timing:
+        measured = measure(kept, audio_seconds)
+        if measured:
+            reply["timing"] = measured
+    log(f"{lang}: {audio_seconds:.1f}s of audio -> {len(reply['text'])} chars in {time.time() - started:.1f}s")
+    return reply
+
+
+def measure(segments, audio_seconds: float):
+    """When the first word began, the last ended, and the silences between words; None if no words."""
+    words = [w for s in segments for w in (s.words or [])]
+    if not words:
+        return None
+    gaps = [round(b.start - a.end, 2) for a, b in zip(words, words[1:]) if b.start - a.end >= MIN_GAP_SECONDS]
+    return {
+        "audioSeconds": round(audio_seconds, 2),
+        "speechStart": round(words[0].start, 2),
+        "speechEnd": round(words[-1].end, 2),
+        "gaps": gaps,
+    }
 
 
 def main() -> None:
@@ -178,8 +210,8 @@ def main() -> None:
                 models.get(request.get("lang", "en"))
                 reply["ok"] = True
             else:
-                reply["text"] = transcribe(models, request["audio"], request.get("lang", "en"),
-                                           request.get("prompt", ""))
+                reply.update(transcribe(models, request["audio"], request.get("lang", "en"),
+                                        request.get("prompt", ""), bool(request.get("timing"))))
         except Exception as e:
             log(f"request failed: {e!r}")
             reply["error"] = str(e) or e.__class__.__name__

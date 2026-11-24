@@ -6,6 +6,7 @@ import com.interviewlearning.lang.ContentLanguages;
 import com.interviewlearning.topics.PrivateDomains;
 import com.interviewlearning.topics.TopicDtos.TopicDetail;
 import com.interviewlearning.topics.TopicRepository;
+import com.interviewlearning.voice.SpeechTiming;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,51 +39,16 @@ public class AssistantController {
      * {@link TopicDetail#domainId()}. Unknown domains fall back to a neutral
      * voice; no topic at all keeps the historical Java voice.
      *
-     * <p>{@code rubric} is null for a knowledge domain, graded by the shared
-     * rules: the reference only verifies facts and is not a checklist. A domain
-     * that sets it is graded by its own rules instead ({@link #SELF_RUBRIC}).
+     * <p>{@code spoken} is false for a knowledge domain, graded by the shared
+     * rules: the reference only verifies facts and is not a checklist. A spoken
+     * domain grades an answer about the candidate, timed from its recording
+     * ({@link SpokenAnswerGrading}).
      */
-    private record DomainVoice(String mentorRole, String graderIntro, String termsExample, String rubric) {
+    private record DomainVoice(String mentorRole, String graderIntro, String termsExample, boolean spoken) {
         DomainVoice(String mentorRole, String graderIntro, String termsExample) {
-            this(mentorRole, graderIntro, termsExample, null);
+            this(mentorRole, graderIntro, termsExample, false);
         }
     }
-
-    /** A spoken answer is paced, not counted: this turns its word count into seconds for the grader. */
-    static final int SPOKEN_WORDS_PER_MINUTE = 140;
-
-    /**
-     * How an answer ABOUT THE CANDIDATE is graded. The opposite of the technical
-     * rule in one respect: here the reference is the candidate's own prepared
-     * answer, so leaving its key facts out costs points, and a fact that disagrees
-     * with it is wrong however plausible it sounds.
-     */
-    private static final String SELF_RUBRIC =
-            "Judge the answer as it would land in a real screening call. The reference "
-                    + "material below is the candidate's OWN prepared answer and the facts of "
-                    + "their profile: it is the ground truth about this person.\n"
-                    + "- Facts: every date, employer, role, technology, number and name in the "
-                    + "answer must agree with the reference. A fact that contradicts it is an "
-                    + "error. A fact the reference does not contain is unverified: point it "
-                    + "out, do not reward it.\n"
-                    + "- Key facts: the ones the reference lists for THIS question should be in "
-                    + "the answer; leaving them out costs points.\n"
-                    + "- Structure: a clear line from start to finish. A behavioural question "
-                    + "('tell me about a time...') follows STAR: situation, task, action, result.\n"
-                    + "- Length: a spoken answer of 60 to 120 seconds. The measured length is "
-                    + "given after the answer; clearly shorter or longer costs points.\n"
-                    + "- No filler: no generic claims that would fit any candidate, no repetition, "
-                    + "no apologising.\n"
-                    + "The wording need not match the reference: a different answer that is true, "
-                    + "structured and the right length is a good answer.\n\n"
-                    + "Grade from 0 to 10: 0 = empty or contradicts the facts, 6 = the facts are "
-                    + "right and the question is answered but structure or length is off, 10 = "
-                    + "accurate, structured, the right length, ready to say on a call.\n"
-                    + "Your VERY FIRST line must be exactly `SCORE: <n>/10` where <n> is a single "
-                    + "integer from 0 to 10. Then a blank line, then a short, specific review: "
-                    + "which facts were right, which were wrong or missing, what to change in "
-                    + "structure and length, and one sentence of the answer rewritten better. "
-                    + "Do not create or edit files.\n";
 
     private static final Map<String, DomainVoice> VOICES = Map.of(
             "java", new DomainVoice(
@@ -106,7 +72,7 @@ public class AssistantController {
                     "You are an experienced recruiter and hiring manager grading a candidate's "
                             + "spoken answer to ONE interview question about themselves. ",
                     "STAR, Spring Boot, CI/CD",
-                    SELF_RUBRIC));
+                    true));
 
     private static final DomainVoice GENERIC_VOICE = new DomainVoice(
             "concise, friendly technical mentor",
@@ -127,7 +93,13 @@ public class AssistantController {
         return ai.stream(request.provider(), buildPrompt(request), AiTask.ASSISTANT);
     }
 
-    public record EvaluateRequest(String topicId, String question, String answer, String lang, String provider) {
+    /**
+     * @param delivery what the voice worker measured in the recording the answer
+     *                 came from; null for a typed answer, and ignored outside a
+     *                 spoken domain
+     */
+    public record EvaluateRequest(String topicId, String question, String answer, String lang, String provider,
+                                  SpeechTiming delivery) {
     }
 
     /**
@@ -180,8 +152,8 @@ public class AssistantController {
 
         StringBuilder sb = new StringBuilder();
         sb.append(voice.graderIntro());
-        if (voice.rubric() != null) {
-            sb.append(voice.rubric());
+        if (voice.spoken()) {
+            SpokenAnswerGrading.appendRubric(sb, SpokenAnswerGrading.role(topic, request.question()));
         } else {
             appendKnowledgeRubric(sb);
         }
@@ -201,12 +173,8 @@ public class AssistantController {
                 .append(request.question() == null ? "" : request.question().trim())
                 .append("\n\n");
         sb.append("Candidate's answer:\n").append(answer).append("\n");
-        if (voice.rubric() != null) {
-            int words = answer.isEmpty() ? 0 : answer.split("\\s+").length;
-            sb.append("\nMeasured length of the answer: ").append(words).append(" words, about ")
-                    .append(Math.round(words * 60.0 / SPOKEN_WORDS_PER_MINUTE))
-                    .append(" seconds when spoken at ").append(SPOKEN_WORDS_PER_MINUTE)
-                    .append(" words per minute.\n");
+        if (voice.spoken()) {
+            SpokenAnswerGrading.appendMeasurement(sb, answer, request.delivery());
         }
         return sb.toString();
     }

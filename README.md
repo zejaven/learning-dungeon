@@ -73,9 +73,14 @@ yourself, a project, why this role, salary, visa.
   questions with answers, and what to avoid. A lesson then drills those facts
   (dates, employers, stack, the order of the answer) and feeds the review pool.
 - **Spoken Boss Fight**: the question is asked as in an interview, the answer is
-  dictated (recognised in English whatever the UI language) and graded by a
-  recruiter's rules against the reference: facts must match, the structure must
-  hold (STAR for behavioural questions), the length should be 60–120 seconds.
+  said in one take (recognised in English whatever the UI language; a new
+  recording replaces it) and graded by a recruiter's rules: only the facts that
+  answer THIS question are required, none may contradict the reference, the
+  structure must hold (STAR for behavioural questions). Length and pauses are
+  measured from the recording: 60–120 seconds for the main question, 20–60 for
+  a follow-up, and pauses of 3 seconds or more, or 5 before the first word,
+  cost points. A typed answer is graded on content only and gets at most 5/10,
+  which does not pass.
 - **Ordering a topic from outside**: `POST /api/topics/generate` with
   `{"domainId": "me", "question": "...", "note": "..."}`, where `note` is the
   context of the question, e.g. how it was answered in a real interview. One

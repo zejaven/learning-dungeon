@@ -523,6 +523,22 @@ const UI: Record<string, Localized> = {
   voiceMicDenied: { en: 'No access to the microphone.', ru: 'Нет доступа к микрофону.' },
   voiceNothingHeard: { en: 'No speech was recognised.', ru: 'Речь не распознана.' },
   voiceFailed: { en: 'Voice input failed', ru: 'Голосовой ввод не сработал' },
+  voiceTimedHint: {
+    en: 'Say the whole answer in one go, as on a call: its length and pauses are measured. A new recording replaces the answer.',
+    ru: 'Произнеси ответ целиком, как на звонке: длина и паузы измеряются. Новая запись заменяет ответ.',
+  },
+  spokenAnswerNote: {
+    en: 'This answer is meant to be spoken. A typed one is graded on content only and gets at most 5/10.',
+    ru: 'Этот ответ нужно произнести. Написанный оценивается только по содержанию и получает не больше 5/10.',
+  },
+  spokenRecorded: { en: 'Recorded', ru: 'Записано' },
+  spokenStart: { en: 'before the first word', ru: 'до первого слова' },
+  secondsShort: { en: 's', ru: 'с' },
+  spokenLongPauses: { en: 'pauses of 3 s+', ru: 'пауз от 3 с' },
+  spokenTypedNow: {
+    en: 'The text has grown well past what was recorded, so it counts as typed: at most 5/10.',
+    ru: 'Текст заметно длиннее записанного, поэтому считается написанным: не выше 5/10.',
+  },
   offlineBossUnavailable: {
     en: 'Boss Fight grading needs a connection — the answer is checked by AI on the PC.',
     ru: 'Проверка Битвы с боссом требует связи — ответ оценивает ИИ на компьютере.',

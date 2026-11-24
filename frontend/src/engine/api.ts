@@ -775,14 +775,38 @@ export function warmupVoice(lang: string): void {
 }
 
 /** The text spoken in `audio`; `question` helps spell its terms. */
-export async function transcribeVoice(audio: Blob, lang: string, question: string): Promise<string> {
+/**
+ * When the words of a recording were spoken, in seconds from its start
+ * (backend `voice/SpeechTiming`). `gaps` are the silences between words of a
+ * second or more.
+ */
+export interface SpeechTiming {
+  audioSeconds: number;
+  speechStart: number;
+  speechEnd: number;
+  gaps: number[];
+}
+
+export interface Transcript {
+  text: string;
+  /** Only when asked for (`timed`) and some word was heard. */
+  timing?: SpeechTiming;
+}
+
+export async function transcribeVoice(
+  audio: Blob,
+  lang: string,
+  question: string,
+  timed = false,
+): Promise<Transcript> {
   const form = new FormData();
   const ext = audio.type.includes('mp4') ? 'mp4' : audio.type.includes('ogg') ? 'ogg' : 'webm';
   form.append('audio', audio, `answer.${ext}`);
   form.append('lang', lang);
   form.append('question', question);
+  if (timed) form.append('timing', 'true');
   const res = await fetch('/api/voice/transcribe', { method: 'POST', body: form });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.error ?? `Transcription failed (${res.status})`);
-  return body?.text ?? '';
+  return { text: body?.text ?? '', timing: body?.timing ?? undefined };
 }

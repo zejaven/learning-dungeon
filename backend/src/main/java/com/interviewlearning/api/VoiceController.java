@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -54,12 +55,16 @@ public class VoiceController {
      * @param audio    the recording, any format ffmpeg reads (browsers send webm/opus or mp4)
      * @param lang     UI language; picks the model ("ru" or "en")
      * @param question the Boss Fight question, a hint for spelling its terms
+     * @param timing   also return when the words were spoken ({@code timing}), for
+     *                 a domain whose answers are graded as speech
      */
     @PostMapping("/transcribe")
-    public ResponseEntity<Map<String, String>> transcribe(@RequestParam("audio") MultipartFile audio,
+    public ResponseEntity<Map<String, Object>> transcribe(@RequestParam("audio") MultipartFile audio,
                                                           @RequestParam(value = "lang", required = false) String lang,
                                                           @RequestParam(value = "question", required = false)
-                                                          String question) {
+                                                          String question,
+                                                          @RequestParam(value = "timing", defaultValue = "false")
+                                                          boolean timing) {
         if (audio.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Empty recording."));
         }
@@ -67,7 +72,13 @@ public class VoiceController {
         try {
             file = Files.createTempFile("voice-", ".audio");
             audio.transferTo(file);
-            return ResponseEntity.ok(Map.of("text", voice.transcribe(file, lang, question)));
+            VoiceService.Transcript heard = voice.transcribe(file, lang, question, timing);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("text", heard.text());
+            if (heard.timing() != null) {
+                body.put("timing", heard.timing());
+            }
+            return ResponseEntity.ok(body);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(503).body(Map.of("error", String.valueOf(e.getMessage())));
         } catch (IOException e) {

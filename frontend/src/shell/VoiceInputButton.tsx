@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { fetchVoiceStatus, transcribeVoice, warmupVoice, type VoiceStatus } from '@app/engine/api';
+import {
+  fetchVoiceStatus,
+  transcribeVoice,
+  warmupVoice,
+  type SpeechTiming,
+  type VoiceStatus,
+} from '@app/engine/api';
 import { ui, useLang, type Lang } from '@app/i18n';
 
 /** Long enough for any spoken answer; a forgotten recording stops by itself. */
@@ -31,12 +37,16 @@ export function VoiceInputButton({
   disabled,
   onText,
   speechLang,
+  timed = false,
 }: {
   question: string;
   disabled: boolean;
-  onText: (text: string) => void;
+  /** `timing` is passed only for a `timed` recording. */
+  onText: (text: string, timing?: SpeechTiming) => void;
   /** The language being spoken, when it differs from the UI language (a domain's `answerLang`). */
   speechLang?: Lang;
+  /** Ask the worker when the words were spoken: the answer is graded as speech. */
+  timed?: boolean;
 }) {
   const lang = useLang((s) => s.lang);
   // Labels and errors stay in the UI language; only recognition follows the speech.
@@ -123,8 +133,9 @@ export function VoiceInputButton({
     }
     setPhase('transcribing');
     try {
-      const text = (await transcribeVoice(audio, heard, question)).trim();
-      if (text) onText(text);
+      const heardText = await transcribeVoice(audio, heard, question, timed);
+      const text = heardText.text.trim();
+      if (text) onText(text, heardText.timing);
       else setError(ui('voiceNothingHeard', lang));
     } catch (e) {
       setError(`${ui('voiceFailed', lang)}: ${(e as Error).message}`);
@@ -146,7 +157,7 @@ export function VoiceInputButton({
           className="voice-btn"
           onClick={() => void start()}
           disabled={disabled || phase === 'transcribing' || !canRecord}
-          title={canRecord ? ui('voiceHint', lang) : ui('voiceNeedsHttps', lang)}
+          title={canRecord ? ui(timed ? 'voiceTimedHint' : 'voiceHint', lang) : ui('voiceNeedsHttps', lang)}
         >
           {phase === 'transcribing' ? ui('voiceTranscribing', lang) : `🎤 ${ui('voiceStart', lang)}`}
         </button>

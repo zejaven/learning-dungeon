@@ -19,6 +19,12 @@ export interface Domain {
    * this an English answer under a Russian UI goes to the Russian model.
    */
   answerLang?: Lang;
+  /**
+   * Boss Fight answers are graded as SPEECH: a recording replaces the answer
+   * instead of being inserted, its timing (length, pauses) goes to the grader,
+   * and an answer with no recording behind it is capped below the pass mark.
+   */
+  spoken?: boolean;
 }
 
 export const DOMAINS: Domain[] = [
@@ -43,6 +49,7 @@ export const DOMAINS: Domain[] = [
     title: { en: 'About Me', ru: 'О себе' },
     icon: '🙋',
     answerLang: 'en',
+    spoken: true,
   },
 ];
 

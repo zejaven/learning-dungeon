@@ -109,13 +109,32 @@ private from GitHub only: the app shows it like any domain, the phone included.
   never pointed at the folder, which lies outside its working directory.
   Without it the endpoint answers 409 with `{"error": ...}`, which
   `startGeneration` shows as the reason.
-- Grading: `AssistantController`'s `DomainVoice` has an optional `rubric`. For
-  `me` it REPLACES the knowledge rules ("the reference is not a checklist"):
-  the topic's explanation is the candidate's own reference answer, so its key
-  facts are required, contradicting it is an error, and length counts — the
-  backend measures the answer's words into seconds at 140 wpm
-  (`EvaluationPromptTest`). There is deliberately no reference-answer field in
-  `quiz.yaml`.
+- Grading: a `DomainVoice` with `spoken` is graded by `api/SpokenAnswerGrading`
+  instead of the knowledge rules. The reference is ONE explanation per topic,
+  written around its main question, and handed over whole it turned into a
+  checklist: a follow-up ("what if the webhook arrives twice?") was marked
+  down for not naming the employer and the dates. So the grader is told the
+  question's role — the first `bossFight` entry is the main question (model
+  answers: the 30/90-second ones, 60-120 s), every other one a follow-up
+  (model answer: its entry under the follow-up questions, 20-60 s, no
+  context to add) — and only facts that answer THIS question are required;
+  context nobody asked for goes in an unscored "Could add:" line. Do not make
+  the key facts a checklist again. There is deliberately no reference-answer
+  field in `quiz.yaml`. `EvaluationPromptTest` pins all of this.
+- Delivery is measured, not guessed: in a `spoken` domain (`spoken: true` in
+  `frontend/src/domains.ts`) `VoiceInputButton` asks `/api/voice/transcribe`
+  for `timing`, and the worker returns when the first word began, the last
+  ended and the silences of 1 s+ between words (`voice/SpeechTiming`, from
+  Whisper's word timestamps, which faster-whisper maps back onto the original
+  recording although VAD cut the silence out of the text). That travels as
+  `delivery` in the evaluate request; the grader is given the length, the
+  silence before the first word (5 s+ is a slow start) and the pauses of 3 s+.
+  A recording REPLACES the answer instead of being inserted, or the time
+  between takes would go unmeasured; the text may be corrected, but once it
+  grows past 1.25x the recorded words (+5) it counts as typed. A typed answer
+  is graded on content only and capped at `WRITTEN_SCORE_CAP` = 5, below the
+  pass mark: the prompt says so and `BossQuestionForm` enforces it. Word
+  timestamps cost the worker time, so other domains do not ask for them.
 - `answerLang` in `frontend/src/domains.ts` is the language answers are SPOKEN
   in; `BossQuestionForm` passes it to `VoiceInputButton` as `speechLang`,
   because Whisper's model follows the language and an English answer under a

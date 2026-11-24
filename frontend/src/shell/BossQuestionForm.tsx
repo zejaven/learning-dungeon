@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { saveBossAnswer, streamSse } from '@app/engine/api';
+import { saveBossAnswer, streamSse, type SpeechTiming } from '@app/engine/api';
 import { domainById, domainOf } from '@app/domains';
 import { useAi } from '@app/engine/aiStore';
 import { parseTextDelta } from '@app/engine/aiStream';
@@ -13,6 +13,27 @@ import { VoiceInputButton } from './VoiceInputButton';
 import { useDictationInsert } from './dictation';
 
 export const PASS_SCORE = 6;
+
+/**
+ * In a spoken domain, the highest score of an answer with no recording behind
+ * it; below the pass mark on purpose. The backend tells the grader the same
+ * (`SpokenAnswerGrading.WRITTEN_SCORE_CAP`); this is what enforces it.
+ */
+export const WRITTEN_SCORE_CAP = 5;
+
+/** A recorded answer may be corrected (names Whisper misheard), not rewritten. */
+const MAX_EDIT_GROWTH = 1.25;
+const LONG_PAUSE_SECONDS = 3;
+
+function countWords(text: string): number {
+  const t = text.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+function clock(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 /** Extracts the `SCORE: <n>/10` integer the examiner is told to emit first. */
 export function parseScore(text: string): number | null {
@@ -66,6 +87,7 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
   const lang = useLang((s) => s.lang);
   // The verdict is read in the UI language; the answer may be spoken in the domain's own.
   const answerLang = useStore((s) => (s.topic ? domainById(domainOf(s.topic)).answerLang : undefined));
+  const spoken = useStore((s) => (s.topic ? !!domainById(domainOf(s.topic)).spoken : false));
   // AI grading runs on the PC, so this one screen genuinely needs the network.
   const online = useOffline((s) => s.online);
 
@@ -74,7 +96,9 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
 
   const [draft, setDraft] = useState('');
   const answerRef = useRef<HTMLTextAreaElement>(null);
-  const dictate = useDictationInsert(answerRef, setDraft);
+  const insertDictation = useDictationInsert(answerRef, setDraft);
+  // Spoken domain: the last recording behind the answer, and how many words it gave.
+  const [recording, setRecording] = useState<{ timing: SpeechTiming; words: number } | null>(null);
   const [stream, setStream] = useState('');
   const [liveScore, setLiveScore] = useState<number | null>(null);
   const [busy, setBusyState] = useState(false);
@@ -87,6 +111,7 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
   // When the question changes, show that question's saved answer + verdict.
   useEffect(() => {
     setDraft(stored?.answer ?? '');
+    setRecording(null); // a saved answer is re-graded as typed unless it is recorded again
     setStream(stored?.evaluation ?? '');
     setLiveScore(stored?.score ?? null);
     setBusyState(false);
@@ -102,6 +127,25 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
   // Strict: answering a question shown in another language would be graded
   // against a question the learner did not actually read.
   const questionText = tlStrict(question.text, lang);
+
+  // A spoken answer is said in one go: a new recording replaces it rather than
+  // being inserted, or the pauses between takes would go unmeasured.
+  function dictate(text: string, timing?: SpeechTiming) {
+    if (!spoken) {
+      insertDictation(text);
+      return;
+    }
+    setDraft(text);
+    setRecording(timing ? { timing, words: countWords(text) } : null);
+  }
+
+  // The recording still stands behind the text unless the text was rewritten.
+  const delivery =
+    spoken && recording && draft.trim() && countWords(draft) <= recording.words * MAX_EDIT_GROWTH + 5
+      ? recording.timing
+      : null;
+  const capScore = (s: number) => (spoken && !delivery ? Math.min(s, WRITTEN_SCORE_CAP) : s);
+
   const displayedScore = busy ? liveScore : stored?.score ?? null;
   const passed = !busy && !!stored?.passed;
   const failed = !busy && stored != null && !stored.passed;
@@ -123,7 +167,7 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
     try {
       await streamSse(
         '/api/assistant/evaluate',
-        { topicId, question: questionText, answer, lang, provider },
+        { topicId, question: questionText, answer, lang, provider, delivery },
         {
           signal: ctrl.signal,
           onAi: (line) => {
@@ -132,14 +176,15 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
             acc += delta;
             setStream(stripScoreLine(acc));
             const s = parseScore(acc);
-            if (s != null) setLiveScore(s);
+            if (s != null) setLiveScore(capScore(s));
           },
           onStatus: (s) => {
             lastStatus = s;
           },
           onDone: () => {
             setBusy(false);
-            const score = parseScore(acc);
+            const parsed = parseScore(acc);
+            const score = parsed == null ? null : capScore(parsed);
             const verdict = stripScoreLine(acc).trim();
             // A missing score (or an errored/empty run) means grading did not
             // actually happen. Surface it as a retryable failure instead of
@@ -208,6 +253,18 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
         disabled={busy}
       />
 
+      {spoken && (
+        <div className="voice-note boss-spoken-note">
+          {delivery
+            ? `🎙 ${ui('spokenRecorded', lang)}: ${clock(delivery.speechEnd - delivery.speechStart)} · ` +
+              `${Math.round(delivery.speechStart)} ${ui('secondsShort', lang)} ${ui('spokenStart', lang)} · ` +
+              `${ui('spokenLongPauses', lang)}: ${delivery.gaps.filter((g) => g >= LONG_PAUSE_SECONDS).length}`
+            : recording && draft.trim()
+              ? ui('spokenTypedNow', lang)
+              : ui('spokenAnswerNote', lang)}
+        </div>
+      )}
+
       {evalError && <div className="boss-verdict-pill fail">⚠️ {ui('evaluateFailed', lang)}</div>}
 
       {!evalError && (passed || failed) && (
@@ -236,6 +293,7 @@ export function BossQuestionForm({ topicId, question, onPassed, onBusyChange }: 
             disabled={busy}
             onText={dictate}
             speechLang={answerLang}
+            timed={spoken}
           />
         )}
       </div>

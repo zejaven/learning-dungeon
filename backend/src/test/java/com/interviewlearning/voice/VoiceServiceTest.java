@@ -37,6 +37,18 @@ class VoiceServiceTest {
     }
 
     @Test
+    void theWorkersTimingIsReadAndItsAbsenceIsNull() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        SpeechTiming timing = SpeechTiming.fromWorker(mapper.readTree(
+                "{\"audioSeconds\": 98.2, \"speechStart\": 2.1, \"speechEnd\": 95.1, \"gaps\": [1.4, 6.2]}"));
+
+        assertEquals(new SpeechTiming(98.2, 2.1, 95.1, java.util.List.of(1.4, 6.2)), timing);
+        assertEquals(93.0, timing.speechSeconds(), 1e-9);
+        assertNull(SpeechTiming.fromWorker(null));
+        assertNull(SpeechTiming.fromWorker(mapper.readTree("{\"text\": \"hi\"}").get("timing")));
+    }
+
+    @Test
     void aLongQuestionIsCut() {
         String prompt = VoiceService.promptFor("en", "x".repeat(2000));
         assertEquals(VoiceService.PROMPT_MAX_CHARS, prompt.length());

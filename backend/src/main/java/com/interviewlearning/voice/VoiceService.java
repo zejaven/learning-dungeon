@@ -107,15 +107,26 @@ public class VoiceService {
         call(request);
     }
 
-    /** The text spoken in {@code audio} (any format ffmpeg reads). */
-    public String transcribe(Path audio, String lang, String question) throws IOException {
+    /** What was heard; {@code timing} is null unless it was asked for and some word was heard. */
+    public record Transcript(String text, SpeechTiming timing) {
+    }
+
+    /**
+     * The text spoken in {@code audio} (any format ffmpeg reads). With
+     * {@code timed}, also when its words were spoken: word timestamps cost the
+     * worker extra time, so only a spoken-answer domain asks for them.
+     */
+    public Transcript transcribe(Path audio, String lang, String question, boolean timed) throws IOException {
         String language = languageOf(lang);
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("audio", audio.toAbsolutePath().toString());
         request.put("lang", language);
         request.put("prompt", promptFor(language, question));
+        if (timed) {
+            request.put("timing", true);
+        }
         JsonNode reply = call(request);
-        return reply.path("text").asText("");
+        return new Transcript(reply.path("text").asText(""), SpeechTiming.fromWorker(reply.get("timing")));
     }
 
     /** The UI languages map onto the two models; anything else is treated as English. */

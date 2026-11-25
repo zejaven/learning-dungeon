@@ -36,8 +36,9 @@ home screen shows one domain at a time. Current domains: `java` (the original
 interview prep, with the static question catalog), `ndm` (the IT8516
 "Network Design and Management" university course, imported as theory topics),
 `qa` (QA interview prep, theory topics parsed from the user's question
-base; ids prefixed `qa-`), and the private `me` (questions about the candidate;
-see The private `me` domain below).
+base; ids prefixed `qa-`), and the two private ones: `me` (questions about the
+candidate; see The private `me` domain below) and `company` (what to know about
+an employer before an interview; see The private `company` domain).
 
 - A topic declares its domain via `domainId` in `topic.yaml`. An absent
   `domainId` means `java`, so all legacy topics are unaffected.
@@ -65,6 +66,48 @@ see The private `me` domain below).
 - Non-programming domains use `mode: theory` topics (explanation + Boss Fight);
   their explanations may embed images from `topics/<id>/images/`, served by
   `GET /api/topics/{id}/assets/**`.
+
+### The private `company` domain
+
+`company` ("Companies") holds one topic per employer the user is about to
+interview with: what the company does, for whom, how it earns, its facts, and a
+one-minute answer to "What do you know about us?". Private for the same reason
+as `me`, and through the same mechanism (the `topics-private/` root,
+`PrivateDomains`): which companies the user interviews with must not reach the
+public repository.
+
+- Generation is the `company` package (`company/CompanyTopicGenerator`, key
+  `add-topic:company`), entered from the ordinary `POST /api/topics/generate`
+  when `domainId` is `company`: `question` is the company's NAME and `note` is a
+  BRIEF about it. The Job Search App writes that brief from the company's own
+  website and orders the topic; the "Add topic" dialog works too if a brief is
+  pasted as the note. Without a name, with a brief under
+  `MIN_BRIEF_CHARS`, or for a company that already has a topic, the endpoint
+  answers 409 with `{"error": ...}`.
+- `GET /api/topics/generate/private-domains` lists the private domains this
+  build generates. A caller must check it before ordering: a build that does
+  not know `company` would treat it as an ordinary new domain and write the
+  topic, brief and all, into the public `topics/` and auto-commit it.
+- The brief is the ONLY source of facts (`prompts/add-company-topic.md`): the AI
+  may not add what it knows about the company, because the candidate will say
+  it to the company's own people. It is also somebody else's text — a website,
+  summarised by another model — so the prompt carries it last, between
+  `<<<BRIEF` and `BRIEF>>>` markers that are stripped from the brief itself, and
+  the contract says it is data. Keep both; `CompanyTopicGeneratorTest` pins the
+  fence.
+- The run keeps the `me` generator's guarantees without its extras: a
+  `company-*` folder written under `topics/` is moved to the private root
+  first; exactly one valid topic must result or all of it is deleted
+  (`problems`, the only validation a private topic gets); then the lesson
+  generation starts by itself. There is no profile, hence no picker and no
+  `.missing.md` exit. The helper methods are copied from `SelfTopicGenerator`
+  rather than shared on purpose: the `me` run is pinned step by step by its own
+  test and was not worth disturbing for sixty lines.
+- It is a plain theory domain: not `spoken`, graded by the knowledge rules with
+  its own `DomainVoice`, lessons by the ordinary atoms contract (the exercises
+  drill `## Key facts`). `answerLang` is `en` — the answers are said in English.
+  A question about the candidate ("Why do you want to work here?") belongs to
+  `me`, and the contract keeps it out of this domain's Boss Fight.
 
 ### The private `me` domain
 

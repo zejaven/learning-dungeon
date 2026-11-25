@@ -23,7 +23,7 @@ visual-runtime/  Dependency-free Java learning models (e.g. VisualHashMap) that 
 frontend/        React + TypeScript + Vite + Monaco + Mermaid shell, stores, and visual primitives
 topics/<id>/     One folder per topic (163+ today): metadata, explanations, code,
                  missions, boss-fight questions, an optional learning-atoms.json lesson, visualizer
-topics-private/  Topics of the private "me" domain; git-ignored, created on first use
+topics-private/  Topics of the private "me" and "company" domains; git-ignored, created on first use
 prompts/         Strict generation contracts (add-topic.md, add-self-topic.md,
                  topic-contract.md, generate-learning-atoms.md, mermaid-guide.md)
 launcher/        Packaged tray run: build-app.ps1, tray.ps1, update.ps1, install-shortcut.ps1
@@ -49,6 +49,27 @@ default view from the long-form explanation to a **micro-actions lesson**:
 prediction-first exercises, ending in the topic's Boss Fight. Practice exercises
 of fully completed lessons feed a global, cross-topic **review** pool (`#/review`)
 with wrong-answer requeueing.
+
+## Private domain: company
+
+A second private domain, **company** ("Companies"), holds one topic per employer
+you are about to interview with — the answer to "What do you know about us?".
+
+- **Written from a brief, nothing else**: the Job Search App reads the company's
+  own website, writes a brief and orders the topic. The contract
+  (`prompts/add-company-topic.md`) lets the AI use the brief only — nothing it
+  knows about the company from elsewhere — because you will repeat these facts
+  to the company's own people.
+- **What a topic holds**: a one-minute spoken answer in English, what the
+  company does, its customers, how it earns, company facts, how it works, the
+  key facts to memorise and questions to ask. A lesson drills the key facts and
+  the Boss Fight asks about the company.
+- **Outside Git**, like `me`: which companies you interview with is your own
+  business. Topics live in `topics-private/`.
+- **Ordering a topic from outside**: `POST /api/topics/generate` with
+  `{"domainId": "company", "question": "<company name>", "note": "<the brief>"}`.
+  A company that already has a topic is refused (409); delete the topic to
+  generate it again from a newer brief.
 
 ## Private domain: me
 

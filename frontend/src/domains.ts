@@ -51,6 +51,14 @@ export const DOMAINS: Domain[] = [
     answerLang: 'en',
     spoken: true,
   },
+  {
+    // Private like `me`: which employers the user interviews with stays out of Git.
+    // Topics are written from a company brief the Job Search App sends (see AGENTS.md).
+    id: 'company',
+    title: { en: 'Companies', ru: 'Компании' },
+    icon: '🏢',
+    answerLang: 'en',
+  },
 ];
 
 export const DEFAULT_DOMAIN = 'java';

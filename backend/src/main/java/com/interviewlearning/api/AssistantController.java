@@ -66,6 +66,12 @@ public class AssistantController {
                     "You are a strict but fair QA technical interviewer grading a "
                             + "candidate's answer to ONE specific interview question. ",
                     "test case, severity, regression"),
+            PrivateDomains.COMPANY, new DomainVoice(
+                    "concise, friendly interview coach who helps a candidate learn the facts about "
+                            + "a company they are about to interview with",
+                    "You are an interviewer at the company grading how well a candidate knows it, "
+                            + "from their answer to ONE question about the company. ",
+                    "pricing, customers, founders"),
             PrivateDomains.ME, new DomainVoice(
                     "concise, friendly interview coach who helps a candidate talk about "
                             + "their own experience",

@@ -16,9 +16,17 @@ public final class PrivateDomains {
     /** "About myself": interview questions answered from the candidate's own profile. */
     public static final String ME = "me";
 
-    private static final Set<String> ALL = Set.of(ME);
+    /** What to know about an employer before an interview there; which employers is the user's own business. */
+    public static final String COMPANY = "company";
+
+    private static final Set<String> ALL = Set.of(ME, COMPANY);
 
     private PrivateDomains() {
+    }
+
+    /** Every private domain id, sorted — what another app asks before ordering a private topic. */
+    public static java.util.List<String> all() {
+        return ALL.stream().sorted().toList();
     }
 
     public static boolean isPrivate(String domainId) {

@@ -10,6 +10,7 @@ import com.interviewlearning.generation.NewTopicDirs;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.me.SelfTopicGenerator;
+import com.interviewlearning.company.CompanyTopicGenerator;
 import com.interviewlearning.topics.PrivateDomains;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,10 +44,13 @@ public class TopicGenController {
     private final GitAutoCommit autoCommit;
     private final ModelStamp modelStamp;
     private final SelfTopicGenerator selfTopics;
+    private final CompanyTopicGenerator companyTopics;
 
     public TopicGenController(GenerationService generation, TopicPromptBuilder prompts, RepoPaths repoPaths,
-                              GitAutoCommit autoCommit, ModelStamp modelStamp, SelfTopicGenerator selfTopics) {
+                              GitAutoCommit autoCommit, ModelStamp modelStamp, SelfTopicGenerator selfTopics,
+                              CompanyTopicGenerator companyTopics) {
         this.selfTopics = selfTopics;
+        this.companyTopics = companyTopics;
         this.modelStamp = modelStamp;
         this.generation = generation;
         this.prompts = prompts;
@@ -80,6 +84,9 @@ public class TopicGenController {
         if (PrivateDomains.ME.equals(domainId)) {
             return generateSelfTopic(request);
         }
+        if (PrivateDomains.COMPANY.equals(domainId)) {
+            return generateCompanyTopic(request);
+        }
         // Per-domain key: with the button on every domain, two "add topic" runs
         // must not attach to each other in startOrGet.
         String key = (request.catalogId() != null && !request.catalogId().isBlank())
@@ -111,6 +118,21 @@ public class TopicGenController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
         }
         return ResponseEntity.ok(ref(selfTopics.start(spec)));
+    }
+
+    /**
+     * A topic about an employer, written only from the brief in {@code note}
+     * ({@code question} is the company's name). Private like {@code me}, and
+     * ordered from outside the app the same way, with {@code domainId: company}.
+     */
+    private ResponseEntity<Map<String, String>> generateCompanyTopic(GenerateRequest request) {
+        TopicGenSpec spec = new TopicGenSpec(request.question(), null, null, null, null, null,
+                request.provider(), request.languages(), PrivateDomains.COMPANY, request.note());
+        Optional<String> refusal = companyTopics.refusal(spec);
+        if (refusal.isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
+        }
+        return ResponseEntity.ok(ref(companyTopics.start(spec)));
     }
 
     private static Map<String, String> ref(GenerationTask task) {
@@ -147,6 +169,16 @@ public class TopicGenController {
     }
 
     /** Tasks still running, so the frontend can reattach after a reload. */
+    /**
+     * The private domains this build can generate. Another app asks this before
+     * ordering a private topic: a build that does not know the domain would run
+     * the generic "add topic" for it and write the topic into the PUBLIC root.
+     */
+    @GetMapping("/generate/private-domains")
+    public List<String> privateDomains() {
+        return PrivateDomains.all();
+    }
+
     @GetMapping("/generate/active")
     public List<Map<String, String>> active() {
         return generation.running();

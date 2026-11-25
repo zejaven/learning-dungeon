@@ -135,6 +135,30 @@ class CompanyTopicGeneratorTest {
     }
 
     @Test
+    void whatAMeRunWritesMeanwhileIsNeitherCountedNorDeleted() throws IOException {
+        // A me rebuild that starts during this run: its new topic, and the old one set aside.
+        Write meRun = () -> {
+            topic("topics-private/me-intro", "me-intro", "me", "Intro");
+            topic("topics-private/.rebuild/me-why", "me-why", "me", "Why");
+        };
+        FakeAi ai = new FakeAi(() -> {
+            topic("topics-private/company-acme", "company-acme", "company", "Acme");
+            meRun.run();
+        });
+        assertEquals("company-acme", run(ai));
+
+        FakeAi stopped = new FakeAi(() -> {
+            topic("topics-private/company-globex", "company-globex", "company", "Globex");
+            topic("topics-private/me-salary", "me-salary", "me", "Salary");
+        });
+        stopped.stopDuringRun = true;
+        assertThrows(IllegalStateException.class, () -> run(stopped));
+
+        assertEquals(List.of(".rebuild", "company-acme", "me-intro", "me-salary"), children("topics-private"));
+        assertEquals(List.of("me-why"), children("topics-private/.rebuild"));
+    }
+
+    @Test
     void stoppingDeletesWhatTheRunHadWritten() throws IOException {
         FakeAi ai = new FakeAi(() -> topic("topics/company-acme", "company-acme", "company", "Acme"));
         ai.stopDuringRun = true;

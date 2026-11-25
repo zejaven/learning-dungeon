@@ -49,9 +49,13 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
   const asked = useRef(false);
   const doneSeen = useRef(false);
 
-  function run(answers: GenerateBody['answers'], profileRefs: string[]) {
+  // Whether the gaps were actually found. Only then may the run switch the stop rule off: after a
+  // failed check nobody has seen what is missing, so `.missing.md` stays the safety net.
+  const [checked, setChecked] = useState(false);
+
+  function run(answers: GenerateBody['answers'], profileRefs: string[], proceed: boolean) {
     setStarted(true);
-    void start(taskKey, { ...body, proceed: true, answers, profileRefs });
+    void start(taskKey, { ...body, proceed, answers, profileRefs });
     if (closeOnStart) onClose();
   }
 
@@ -73,8 +77,9 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
           return;
         }
         setRefs(res.refs);
+        setChecked(true);
         if (res.gaps.length === 0) {
-          run([], res.refs); // nothing to ask
+          run([], res.refs, true); // nothing to ask
           return;
         }
         setDrafts(res.gaps.map(() => ({ answer: '', approximate: false, unknown: false })));
@@ -105,7 +110,7 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
       unknown: drafts[i].unknown,
       approximate: drafts[i].approximate,
     }));
-    run(answers, refs);
+    run(answers, refs, checked);
   }
 
   const backdrop = useBackdropClose(onClose);

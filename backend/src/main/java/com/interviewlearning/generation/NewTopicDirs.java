@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -36,10 +37,13 @@ public final class NewTopicDirs {
     private final Supplier<List<String>> runningKeys;
     private final Set<String> before;
 
-    private NewTopicDirs(Path topicsDir, String key, Supplier<List<String>> runningKeys) {
+    private final Predicate<String> owns;
+
+    private NewTopicDirs(Path topicsDir, String key, Supplier<List<String>> runningKeys, Predicate<String> owns) {
         this.topicsDir = topicsDir;
         this.key = key;
         this.runningKeys = runningKeys;
+        this.owns = owns;
         this.before = names(topicsDir);
     }
 
@@ -54,7 +58,16 @@ public final class NewTopicDirs {
      * @param runningKeys the keys of the tasks running when the run ends
      */
     public static NewTopicDirs snapshot(Path topicsDir, String key, Supplier<List<String>> runningKeys) {
-        return new NewTopicDirs(topicsDir, key, runningKeys);
+        return new NewTopicDirs(topicsDir, key, runningKeys, name -> true);
+    }
+
+    /**
+     * As above, counting only the folders {@code owns} accepts: what another run may be
+     * writing in the same root at the same time is neither reported nor deleted.
+     */
+    public static NewTopicDirs snapshot(Path topicsDir, String key, Supplier<List<String>> runningKeys,
+                                        Predicate<String> owns) {
+        return new NewTopicDirs(topicsDir, key, runningKeys, owns);
     }
 
     public Path topicsDir() {
@@ -71,6 +84,7 @@ public final class NewTopicDirs {
                 .toList();
         Set<String> added = names(topicsDir);
         added.removeAll(before);
+        added.removeIf(owns.negate());
         if (!others.isEmpty() && !added.isEmpty()) {
             log.warn("{}: cannot tell whether {} is its own, since {} is also generating a topic.",
                     key, added, others);

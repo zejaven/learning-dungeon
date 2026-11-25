@@ -4,6 +4,7 @@ import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.me.ProfileSnapshot.Section;
+import com.interviewlearning.progress.TopicProgressReset;
 import com.interviewlearning.topics.TopicRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,12 +44,27 @@ class SelfTopicGeneratorTest {
 
     private SelfTopicGenerator generator;
 
+    /** The topics whose progress was reset; the database is not touched. */
+    private final List<String> resets = new ArrayList<>();
+    /** Makes the reset fail, as a database that is down would. */
+    private boolean resetFails;
+
     @BeforeEach
     void setUp() throws IOException {
         Files.createDirectories(repo.resolve("topics/hashmap"));
         RepoPaths paths = new RepoPaths(repo.toString());
+        TopicProgressReset reset = new TopicProgressReset(null) {
+            @Override
+            public void forget(String topicId) {
+                if (resetFails) {
+                    throw new IllegalStateException("database is down");
+                }
+                resets.add(topicId);
+            }
+        };
         // run() needs the two roots and the topic loader; the AI is the fake below.
-        generator = new SelfTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null, null, null);
+        generator = new SelfTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null, null,
+                null, reset);
     }
 
     /** The AI: its file-writing run is {@code writes}, and it may be stopped during it. */
@@ -267,6 +283,41 @@ class SelfTopicGeneratorTest {
         assertTrue(prompt.contains("PROCEED:"), prompt);
         // The topic being rebuilt is not an "existing topic" to steer clear of.
         assertFalse(prompt.contains("- topic:me-intro"), prompt);
+        // What was passed against the old answer does not carry over to the new one.
+        assertEquals(List.of("me-intro"), resets);
+    }
+
+    @Test
+    void aRebuildWhoseProgressResetFailsPutsTheOldTopicBack() throws IOException {
+        topic("topics-private/me-intro", "me-intro", "me");
+        write("topics-private/me-intro/learning-atoms.json", "OLD LESSON");
+        resetFails = true;
+        FakeAi ai = new FakeAi(() -> topic("topics-private/me-intro", "me-intro", "me"));
+
+        assertThrows(IllegalStateException.class, () -> rebuild(ai, "me-intro"));
+
+        assertEquals("OLD LESSON", Files.readString(repo.resolve("topics-private/me-intro/learning-atoms.json")));
+        assertEquals(List.of("me-intro"), children("topics-private"));
+    }
+
+    @Test
+    void aCompanyTopicWrittenMeanwhileIsNeitherCountedNorDeleted() throws IOException {
+        // A company run writing into the same root while this one runs.
+        FakeAi ai = new FakeAi(() -> {
+            topic("topics-private/me-intro", "me-intro", "me");
+            topic("topics-private/company-acme", "company-acme", "company");
+        });
+        assertEquals("me-intro", run(ai, "P1"));
+
+        // And when this run fails, only its own folder goes.
+        FakeAi failing = new FakeAi(() -> {
+            topic("topics-private/me-salary", "me-salary", "me");
+            topic("topics-private/company-globex", "company-globex", "company");
+        });
+        failing.fails = true;
+        assertThrows(IllegalStateException.class, () -> run(failing, "P1"));
+
+        assertEquals(List.of("company-acme", "company-globex", "me-intro"), children("topics-private"));
     }
 
     @Test
@@ -284,6 +335,8 @@ class SelfTopicGeneratorTest {
 
         assertTrue(e.getMessage().contains("instead of rebuilding me-intro"), e.getMessage());
         assertEquals(List.of("me-intro"), children("topics-private"));
+        // A failed rebuild keeps the progress of the topic it left as it was.
+        assertEquals(List.of(), resets);
         assertEquals("OLD LESSON",
                 Files.readString(repo.resolve("topics-private/me-intro/learning-atoms.json")));
     }

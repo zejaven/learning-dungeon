@@ -68,21 +68,41 @@ public class SelfAnswers {
 
     /** Every recorded answer, oldest first. An unreadable file reads as none: it must not stop a generation. */
     public synchronized List<Answer> all() {
-        if (!Files.isRegularFile(file)) {
-            return List.of();
-        }
         try {
-            return JSON.readValue(Files.readString(file, StandardCharsets.UTF_8), new TypeReference<>() {
-            });
+            return read();
         } catch (IOException | RuntimeException e) {
             log.warn("Could not read {}: {}", file, e.getMessage());
             return List.of();
         }
     }
 
-    /** Records answers given for {@code topic}; a question answered before is replaced. */
+    private List<Answer> read() throws IOException {
+        if (!Files.isRegularFile(file)) {
+            return List.of();
+        }
+        List<Answer> read = JSON.readValue(Files.readString(file, StandardCharsets.UTF_8), new TypeReference<>() {
+        });
+        return read == null ? List.of() : read;
+    }
+
+    /**
+     * Records answers given for {@code topic}; a question answered before is replaced.
+     *
+     * <p>A file that cannot be read is never overwritten: merged with "no answers" it would
+     * lose every earlier one. It is set aside as {@code .answers.json.unreadable-<millis>}
+     * for the candidate to repair, and a new file is started.
+     */
     public synchronized void save(String topic, List<Answer> incoming) throws IOException {
-        List<Answer> merged = merge(all(), incoming, topic, LocalDate.now().toString());
+        List<Answer> existing;
+        try {
+            existing = read();
+        } catch (IOException | RuntimeException e) {
+            Path aside = file.resolveSibling(FILE + ".unreadable-" + System.currentTimeMillis());
+            Files.move(file, aside);
+            log.warn("Could not read {} ({}); kept it as {} and started a new one.", file, e.getMessage(), aside);
+            existing = List.of();
+        }
+        List<Answer> merged = merge(existing, incoming, topic, LocalDate.now().toString());
         Files.createDirectories(file.getParent());
         Path tmp = file.resolveSibling(FILE + ".tmp");
         Files.writeString(tmp, JSON.writeValueAsString(merged), StandardCharsets.UTF_8);

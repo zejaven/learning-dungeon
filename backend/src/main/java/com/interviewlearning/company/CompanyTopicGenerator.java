@@ -151,7 +151,9 @@ public class CompanyTopicGenerator {
                GenerationService.Steps steps) throws IOException {
         Path privateRoot = repoPaths.privateTopicsDir();
         Files.createDirectories(privateRoot);
-        NewTopicDirs added = NewTopicDirs.snapshot(privateRoot, key(), () -> List.of());
+        // A me run may be writing into the same root: its folders are not this run's.
+        NewTopicDirs added = NewTopicDirs.snapshot(privateRoot, key(), () -> List.of(),
+                name -> PrivateDomains.mayBelongTo(PrivateDomains.COMPANY, name));
         Set<String> publicBefore = names(repoPaths.topicsDir());
 
         steps.say("Writing the topic about " + text(spec.question()) + " from the brief ("

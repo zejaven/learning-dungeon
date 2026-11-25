@@ -180,7 +180,21 @@ private from GitHub only: the app shows it like any domain, the phone included.
   on a `me` topic) writes an existing topic again under the same id. The
   current folder waits in `topics-private/.rebuild/<id>` and is put back on
   every way out that is not a valid topic of that id; a leftover of a killed
-  run is restored by the next one. The old lesson goes with the old answer.
+  run is restored by the next one. The old lesson goes with the old answer,
+  and so does the topic's progress (`progress/TopicProgressReset`: live Boss
+  Fight answers superseded, lesson answers, review schedule and completion
+  deleted), inside the same try so a failed reset puts the old topic back: a
+  boss question keeps its id when it keeps its wording, and an old pass would
+  otherwise count against the new reference.
+- `me` and `company` runs share the private root and may overlap, so each
+  counts only the folders that can be its own
+  (`PrivateDomains.mayBelongTo`: no dot-folder, nothing named for another
+  private domain). Without it one run discarded the other's topic as "one too
+  many" — or `.rebuild`, with the topic set aside in it.
+- The answers file is never overwritten when it cannot be read: `save` sets
+  it aside as `.answers.json.unreadable-<millis>` first. The gaps dialog sends
+  `proceed` only when the gaps were actually found; after a failed check the
+  `.missing.md` stop stays on.
 - The profile is `me/ProfileSnapshot`: the folder `app.me.profile-dir`
   (`me.profile-dir` in `config/secret.yml`) with `candidate-profile.md`
   (required), `resume.md` and `screening-answers.md`, as the Job Search App

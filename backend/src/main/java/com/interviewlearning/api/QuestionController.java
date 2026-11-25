@@ -78,7 +78,13 @@ public class QuestionController {
     }
 
     /** Me categories the classifier may choose from; the generation contract lists the same five. */
-    static final String ME_CATEGORY_IDS = "me-intro, me-experience, me-motivation, me-behavioural, me-logistics";
+    static final List<String> ME_CATEGORIES =
+            List.of("me-intro", "me-experience", "me-motivation", "me-behavioural", "me-logistics");
+
+    /** What an unknown or partial category id ("me", "intro") falls back to. */
+    static String meCategory(String categoryId) {
+        return categoryId != null && ME_CATEGORIES.contains(categoryId) ? categoryId : "me-experience";
+    }
 
     static final int MAX_NOTE = 2000;
 
@@ -126,8 +132,8 @@ public class QuestionController {
             JsonNode c = mapper.readTree(Files.readString(jsonPath, StandardCharsets.UTF_8));
 
             String categoryId = text(c, "categoryId", me ? "me-experience" : "other");
-            if (me && !ME_CATEGORY_IDS.contains(categoryId)) {
-                categoryId = "me-experience";
+            if (me) {
+                categoryId = meCategory(categoryId);
             }
             String categoryName = c.hasNonNull("categoryName") ? c.get("categoryName").asText() : null;
             int difficulty = clampDifficulty(c.path("difficulty").asInt(2));
@@ -195,7 +201,7 @@ public class QuestionController {
                 + "with exactly these fields and nothing else:\n"
                 + "{\"categoryId\":\"<id>\",\"difficulty\":<1|2|3>," + textFields + "}\n"
                 + "Rules:\n"
-                + "- categoryId: exactly one of " + ME_CATEGORY_IDS + " (intro: tell me about yourself, "
+                + "- categoryId: exactly one of " + String.join(", ", ME_CATEGORIES) + " (intro: tell me about yourself, "
                 + "walk me through your CV; experience: a role, a project, a technology used; motivation: "
                 + "why this role, company or country, why you left; behavioural: \"tell me about a time\"; "
                 + "logistics: salary, visa, notice period, location).\n"

@@ -12,6 +12,7 @@ import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.lang.ContentLanguages;
 import com.interviewlearning.lesson.LessonGenerator;
 import com.interviewlearning.me.ProfileSnapshot.Section;
+import com.interviewlearning.progress.TopicProgressReset;
 import com.interviewlearning.topics.PrivateDomains;
 import com.interviewlearning.topics.TopicDtos.TopicDetail;
 import com.interviewlearning.topics.TopicDtos.TopicSummary;
@@ -71,6 +72,7 @@ public class SelfTopicGenerator {
     private final LessonGenerator lessonGenerator;
     private final AtomsPromptBuilder atomsPrompts;
     private final SelfAnswers answers;
+    private final TopicProgressReset progressReset;
 
     /** In the private root: where a topic being rebuilt waits until its replacement is ready. */
     static final String REBUILD_DIR = ".rebuild";
@@ -94,8 +96,9 @@ public class SelfTopicGenerator {
     public SelfTopicGenerator(GenerationService generation, AiCliService ai, RepoPaths repoPaths,
                               TopicRepository topics, ProfileSnapshot profile, ModelStamp modelStamp,
                               LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts,
-                              SelfAnswers answers) {
+                              SelfAnswers answers, TopicProgressReset progressReset) {
         this.answers = answers;
+        this.progressReset = progressReset;
         this.generation = generation;
         this.ai = ai;
         this.repoPaths = repoPaths;
@@ -283,6 +286,11 @@ public class SelfTopicGenerator {
                         + replaceId + "; the topic was left as it was.");
             }
             stampCatalogId(id, catalogId);
+            // A new answer and a new lesson: what was passed against the old ones does not
+            // carry over. Inside the try, so a failed reset puts the old topic back with its
+            // progress (the reset is one transaction, all or nothing).
+            progressReset.forget(id);
+            steps.say("Progress of the previous version was reset: lesson, review and Boss Fight.");
             deleteRecursively(backup);
             deleteIfEmpty(backup.getParent());
             return id;
@@ -368,7 +376,9 @@ public class SelfTopicGenerator {
         Path privateRoot = repoPaths.privateTopicsDir();
         Path missing = privateRoot.resolve(MISSING_FILE);
         Files.deleteIfExists(missing); // a leftover of a killed run must not stop this one
-        NewTopicDirs added = NewTopicDirs.snapshot(privateRoot, key(), () -> List.of());
+        // A company run may be writing into the same root: its folders are not this run's.
+        NewTopicDirs added = NewTopicDirs.snapshot(privateRoot, key(), () -> List.of(),
+                name -> PrivateDomains.mayBelongTo(PrivateDomains.ME, name));
         Set<String> publicBefore = names(repoPaths.topicsDir());
 
         boolean ok = steps.ai(SelfTopicPrompts.topic(contract, spec, provider, model, languages,

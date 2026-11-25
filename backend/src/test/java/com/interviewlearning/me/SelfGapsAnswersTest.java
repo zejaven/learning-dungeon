@@ -3,10 +3,17 @@ package com.interviewlearning.me;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.me.ProfileSnapshot.Section;
 import com.interviewlearning.me.SelfAnswers.Answer;
+import com.interviewlearning.config.RepoPaths;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,6 +50,25 @@ class SelfGapsAnswersTest {
         // A guessed figure with nothing behind it never reaches the candidate.
         assertEquals("", result.gaps().get(1).suggestion());
         assertEquals("Q0", result.gaps().get(2).question());
+    }
+
+    @Test
+    void anUnreadableAnswersFileIsSetAsideNotOverwritten(@TempDir Path repo) throws IOException {
+        SelfAnswers answers = new SelfAnswers(new RepoPaths(repo.toString()));
+        Path file = repo.resolve("topics-private").resolve(SelfAnswers.FILE);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "[{\"question\": \"Team size?\", \"answer\": \"four\"", StandardCharsets.UTF_8);
+
+        assertEquals(List.of(), answers.all());
+        answers.save("Q", List.of(new Answer("Notice period?", "one month", false, false, null, null)));
+
+        // The new answer is kept, and so is every earlier one, in the file set aside.
+        assertEquals(List.of("Notice period?"), answers.all().stream().map(Answer::question).toList());
+        try (Stream<Path> s = Files.list(file.getParent())) {
+            Path aside = s.filter(p -> p.getFileName().toString().startsWith(SelfAnswers.FILE + ".unreadable-"))
+                    .findFirst().orElseThrow();
+            assertTrue(Files.readString(aside, StandardCharsets.UTF_8).contains("four"));
+        }
     }
 
     @Test

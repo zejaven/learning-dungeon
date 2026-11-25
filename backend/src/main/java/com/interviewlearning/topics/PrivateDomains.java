@@ -32,4 +32,19 @@ public final class PrivateDomains {
     public static boolean isPrivate(String domainId) {
         return domainId != null && ALL.contains(domainId);
     }
+
+    /**
+     * Whether a folder of the private root can be the output of a {@code domainId}
+     * generation. All private domains share that root, and two of their runs may
+     * overlap: a run that counted the other's topic (or the {@code .rebuild} folder
+     * holding a topic set aside) as its own would discard it as "one topic too many".
+     * So a run owns no dot-folder and no folder named for another private domain;
+     * a misnamed folder of its own still counts, and is rejected by its checks.
+     */
+    public static boolean mayBelongTo(String domainId, String folder) {
+        if (folder.startsWith(".")) {
+            return false;
+        }
+        return ALL.stream().filter(d -> !d.equals(domainId)).noneMatch(d -> folder.startsWith(d + "-"));
+    }
 }

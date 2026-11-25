@@ -145,6 +145,31 @@ private from GitHub only: the app shows it like any domain, the phone included.
   is moved to the private root before anything else; exactly one valid topic
   must result or all of it is deleted; then the lesson generation starts by
   itself. `SelfTopicGeneratorTest` pins each of these with a fake AI.
+- That stop is what a generation ordered from OUTSIDE the app gets. In the app
+  a `me` generation goes through the **gaps step** first (`SelfGapsDialog`,
+  `POST /api/topics/generate/me/gaps`, synchronous, two read-only runs on the
+  assistant model): `me/SelfGaps` asks which facts the answer needs and the
+  profile lacks, each as a question, some with a `suggestion` — a likely answer
+  the profile points to, never a number it does not contain, and dropped by the
+  parser when it comes without a `basis`. The candidate answers what they can,
+  marks what they do not know, and generates either way: the request then
+  carries `proceed: true`, the prompt gets a PROCEED block, and the contract's
+  "When the run carries a PROCEED block" switches the stop rule off while
+  keeping "no invented facts" — the unknown is said plainly in the answer. A
+  suggestion is used only when the candidate takes it over, and then as an
+  approximate fact. Do not make the model fill gaps on its own: a made-up
+  figure is rehearsed and then said to an interviewer.
+- The answers live in `topics-private/.answers.json` (`me/SelfAnswers`, outside
+  Git) and join every later generation as sections `A1…`: an answer, an
+  approximate answer (said hedged), or "does not know" (never asked again; an
+  empty field is not saved and is asked again). The gaps step hands the refs of
+  the sections it read back to the generation (`profileRefs`), so the picker
+  runs once.
+- **Rebuild from profile** (`replaceTopicId` on the same request, the button
+  on a `me` topic) writes an existing topic again under the same id. The
+  current folder waits in `topics-private/.rebuild/<id>` and is put back on
+  every way out that is not a valid topic of that id; a leftover of a killed
+  run is restored by the next one. The old lesson goes with the old answer.
 - The profile is `me/ProfileSnapshot`: the folder `app.me.profile-dir`
   (`me.profile-dir` in `config/secret.yml`) with `candidate-profile.md`
   (required), `resume.md` and `screening-answers.md`, as the Job Search App

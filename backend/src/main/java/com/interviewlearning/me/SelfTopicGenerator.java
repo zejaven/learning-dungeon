@@ -70,10 +70,32 @@ public class SelfTopicGenerator {
     private final ModelStamp modelStamp;
     private final LessonGenerator lessonGenerator;
     private final AtomsPromptBuilder atomsPrompts;
+    private final SelfAnswers answers;
+
+    /** In the private root: where a topic being rebuilt waits until its replacement is ready. */
+    static final String REBUILD_DIR = ".rebuild";
+
+    /**
+     * What the caller settled before the run.
+     *
+     * @param proceed    write the topic even where facts are missing (the candidate saw the gaps)
+     * @param refs       the profile sections already chosen by the gaps step; empty = choose now
+     * @param answerRefs the candidate's answers recorded for this question: always sent
+     * @param replaceId  the existing topic to rebuild under the same id, or null
+     */
+    public record Options(boolean proceed, List<String> refs, List<String> answerRefs, String replaceId) {
+        static final Options PLAIN = new Options(false, List.of(), List.of(), null);
+    }
+
+    /** The gaps step's answer: what to ask, and the sections it read (handed back to the generation). */
+    public record GapsView(List<SelfGaps.Gap> gaps, List<String> refs, boolean readable) {
+    }
 
     public SelfTopicGenerator(GenerationService generation, AiCliService ai, RepoPaths repoPaths,
                               TopicRepository topics, ProfileSnapshot profile, ModelStamp modelStamp,
-                              LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts) {
+                              LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts,
+                              SelfAnswers answers) {
+        this.answers = answers;
         this.generation = generation;
         this.ai = ai;
         this.repoPaths = repoPaths;
@@ -96,8 +118,83 @@ public class SelfTopicGenerator {
         return profile.problem();
     }
 
+    /** Why this topic cannot be rebuilt, or empty. */
+    public Optional<String> rebuildRefusal(String replaceId) {
+        if (replaceId == null) {
+            return Optional.empty();
+        }
+        boolean ours = replaceId.matches("[a-z0-9][a-z0-9-]*") && replaceId.startsWith(ID_PREFIX)
+                && Files.isDirectory(repoPaths.privateTopicsDir().resolve(replaceId));
+        return ours ? Optional.empty() : Optional.of("There is no private me topic '" + replaceId + "' to rebuild.");
+    }
+
+    /** The profile snapshot plus what the candidate answered in earlier gap steps. */
+    private List<Section> allSections(List<SelfAnswers.Answer> recorded) throws IOException {
+        List<Section> sections = new ArrayList<>(profile.sections());
+        sections.addAll(SelfAnswers.sections(recorded));
+        return sections;
+    }
+
+    /**
+     * The step before a generation: what the answer needs and the profile lacks.
+     * Read-only and on the cheap model; nothing is written.
+     *
+     * @param uiLanguage the language to ask the candidate in
+     * @param replaceId  the topic being rebuilt, or null
+     */
+    public GapsView gaps(TopicGenSpec spec, String uiLanguage, String replaceId) throws IOException {
+        String provider = provider(spec);
+        List<SelfAnswers.Answer> recorded = answers.all();
+        List<Section> sections = allSections(recorded);
+        UnaryOperator<String> ask = prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT);
+        List<Section> chosen = union(sections, pick(spec, sections, ask),
+                SelfAnswers.refsFor(recorded, spec.question()));
+        SelfGaps.Result found = SelfGaps.parse(
+                ask.apply(SelfGaps.prompt(spec, chosen, uiLanguage, rebuildNotes(replaceId))));
+        return new GapsView(found.gaps(), chosen.stream().map(Section::ref).toList(), found.readable());
+    }
+
+    /** Records what the candidate answered in the gaps step of {@code question}. */
+    public void saveAnswers(String question, List<SelfAnswers.Answer> given) throws IOException {
+        answers.save(question, given);
+    }
+
+    /** The sections with {@code refs}, plus {@code base}, in profile order. */
+    private static List<Section> union(List<Section> all, List<Section> base, List<String> refs) {
+        Set<String> wanted = new HashSet<>(refs);
+        base.forEach(s -> wanted.add(s.ref()));
+        return all.stream().filter(s -> wanted.contains(s.ref())).toList();
+    }
+
+    /** The first section of the topic's explanation: the question and its other wordings. */
+    private String rebuildNotes(String replaceId) {
+        if (replaceId == null) {
+            return "";
+        }
+        return topics.getTopic(replaceId)
+                .map(t -> t.explanation().languages().stream().findFirst().map(t.explanation()::get).orElse(""))
+                .map(SelfTopicGenerator::firstSection)
+                .orElse("");
+    }
+
+    /** Markdown up to its second {@code ## } heading. */
+    static String firstSection(String markdown) {
+        String text = markdown == null ? "" : markdown.strip();
+        int first = text.startsWith("## ") ? 0 : text.indexOf("\n## ");
+        if (first < 0) {
+            return "";
+        }
+        int next = text.indexOf("\n## ", first + 1);
+        return (next < 0 ? text.substring(first) : text.substring(first, next)).strip();
+    }
+
     /** Starts the generation, or returns the one already running for this domain. */
     public GenerationTask start(TopicGenSpec spec) {
+        return start(spec, Options.PLAIN);
+    }
+
+    /** As {@link #start(TopicGenSpec)}, with what the gaps step settled. */
+    public GenerationTask start(TopicGenSpec spec, Options options) {
         String provider = provider(spec);
         List<String> languages = ContentLanguages.normalize(spec.languages());
         AtomicReference<String> created = new AtomicReference<>();
@@ -106,9 +203,12 @@ public class SelfTopicGenerator {
                     String contract = Files.readString(
                             repoPaths.promptsDir().resolve("add-self-topic.md"), StandardCharsets.UTF_8);
                     String model = ai.modelFor(provider, AiTask.GENERATE_TOPIC);
-                    String id = run(spec, contract, provider, model, languages, profile.sections(), steps,
+                    List<SelfAnswers.Answer> recorded = answers.all();
+                    Options settled = new Options(options.proceed(), options.refs(),
+                            SelfAnswers.refsFor(recorded, spec.question()), options.replaceId());
+                    String id = run(spec, contract, provider, model, languages, allSections(recorded), steps,
                             // Read-only and on the cheap model: it only reads an outline.
-                            prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT));
+                            prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT), settled);
                     created.set(id);
                     return "Created topics-private/" + id + " (private: not committed to Git).";
                 },
@@ -141,20 +241,110 @@ public class SelfTopicGenerator {
     String run(TopicGenSpec spec, String contract, String provider, String model, List<String> languages,
                List<Section> sections, GenerationService.Steps steps, UnaryOperator<String> ask)
             throws IOException {
-        steps.say("Choosing the profile sections this question needs...");
-        List<Section> chosen = pick(spec, sections, ask);
+        return run(spec, contract, provider, model, languages, sections, steps, ask, Options.PLAIN);
+    }
+
+    /**
+     * As above, with {@code options}. A rebuild sets the current topic aside
+     * first and puts it back on every way out that is not a finished topic of
+     * the same id, so a failed rebuild costs nothing.
+     */
+    String run(TopicGenSpec spec, String contract, String provider, String model, List<String> languages,
+               List<Section> sections, GenerationService.Steps steps, UnaryOperator<String> ask,
+               Options options) throws IOException {
+        Path privateRoot = repoPaths.privateTopicsDir();
+        Files.createDirectories(privateRoot);
+        restoreLeftovers(privateRoot);
+        String replaceId = options.replaceId();
+        if (replaceId == null) {
+            return write(spec, contract, provider, model, languages, sections, steps, ask, options, "");
+        }
+        Optional<String> refusal = rebuildRefusal(replaceId);
+        if (refusal.isPresent()) {
+            throw new IllegalStateException(refusal.get());
+        }
+        String notes = rebuildNotes(replaceId); // read before the folder moves
+        Path current = privateRoot.resolve(replaceId);
+        Path backup = privateRoot.resolve(REBUILD_DIR).resolve(replaceId);
+        Files.createDirectories(backup.getParent());
+        Files.move(current, backup, StandardCopyOption.ATOMIC_MOVE);
+        steps.say("Rebuilding " + replaceId + "; the current version is kept until the new one is ready.");
+        try {
+            String id = write(spec, contract, provider, model, languages, sections, steps, ask, options, notes);
+            if (!id.equals(replaceId)) {
+                deleteRecursively(privateRoot.resolve(id));
+                throw new IllegalStateException("The AI created " + id + " instead of rebuilding "
+                        + replaceId + "; the topic was left as it was.");
+            }
+            deleteRecursively(backup);
+            deleteIfEmpty(backup.getParent());
+            return id;
+        } catch (IOException | RuntimeException e) {
+            if (Files.isDirectory(backup)) {
+                if (Files.exists(current)) {
+                    deleteRecursively(current);
+                }
+                Files.move(backup, current, StandardCopyOption.ATOMIC_MOVE);
+                deleteIfEmpty(backup.getParent());
+            }
+            throw e;
+        }
+    }
+
+    /** Puts back a topic a killed rebuild left set aside. Only one me run exists at a time, so any is stale. */
+    private static void restoreLeftovers(Path privateRoot) throws IOException {
+        Path dir = privateRoot.resolve(REBUILD_DIR);
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
+        for (String name : names(dir)) {
+            Path target = privateRoot.resolve(name);
+            if (Files.exists(target)) {
+                deleteRecursively(dir.resolve(name));
+            } else {
+                Files.move(dir.resolve(name), target, StandardCopyOption.ATOMIC_MOVE);
+            }
+        }
+        deleteIfEmpty(dir);
+    }
+
+    private static void deleteIfEmpty(Path dir) throws IOException {
+        try (Stream<Path> s = Files.list(dir)) {
+            if (s.findAny().isPresent()) {
+                return;
+            }
+        }
+        Files.deleteIfExists(dir);
+    }
+
+    private String write(TopicGenSpec spec, String contract, String provider, String model,
+                         List<String> languages, List<Section> sections, GenerationService.Steps steps,
+                         UnaryOperator<String> ask, Options options, String rebuildNotes) throws IOException {
+        List<Section> base;
+        if (options.refs().isEmpty()) {
+            steps.say("Choosing the profile sections this question needs...");
+            base = pick(spec, sections, ask);
+        } else {
+            base = List.of(); // chosen by the gaps step
+        }
+        List<String> refs = new ArrayList<>(options.refs());
+        refs.addAll(options.answerRefs());
+        List<Section> chosen = union(sections, base, refs);
+        if (chosen.isEmpty()) {
+            chosen = SelfTopicPrompts.withoutWorkTasks(sections);
+        }
         steps.say("Using " + chosen.size() + " of " + sections.size() + " profile sections: "
                 + SelfTopicPrompts.refs(chosen) + ".");
 
         Path privateRoot = repoPaths.privateTopicsDir();
-        Files.createDirectories(privateRoot);
         Path missing = privateRoot.resolve(MISSING_FILE);
         Files.deleteIfExists(missing); // a leftover of a killed run must not stop this one
         NewTopicDirs added = NewTopicDirs.snapshot(privateRoot, key(), () -> List.of());
         Set<String> publicBefore = names(repoPaths.topicsDir());
 
         boolean ok = steps.ai(SelfTopicPrompts.topic(contract, spec, provider, model, languages,
-                existingTopics(), chosen));
+                existingTopics(), chosen,
+                new SelfTopicPrompts.Mode(options.proceed(), options.replaceId(), rebuildNotes)));
         // First of all: nothing of this run may stay where Git can see it.
         rescueMisplaced(publicBefore, steps);
 

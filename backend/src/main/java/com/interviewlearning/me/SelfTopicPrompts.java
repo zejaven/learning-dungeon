@@ -42,6 +42,9 @@ final class SelfTopicPrompts {
                 .append("full page. Choose only the ones this question is about (a technology, a kind of ")
                 .append("problem, a project it names or clearly needs an example of), at most ")
                 .append(MAX_WORK_TASKS).append(".\n")
+                .append("- Sections whose ref starts with A are what the candidate answered when asked ")
+                .append("about a gap before, the heading being the question asked. Include every one ")
+                .append("that touches this question, also those saying a fact is not known.\n")
                 .append("Reply with ONE line: the refs separated by commas, e.g. `P1, P3, S12`. No other ")
                 .append("text. Do not create or edit files.\n\n")
                 .append("QUESTION:\n").append(text(spec.question())).append("\n");
@@ -53,7 +56,7 @@ final class SelfTopicPrompts {
         return sb.toString();
     }
 
-    private static final Pattern REF = Pattern.compile("\\b[PRSW]\\d+\\b");
+    private static final Pattern REF = Pattern.compile("\\b[PRSWA]\\d+\\b");
 
     /** Work-task sections are a page each: more than this in one prompt drowns the question. */
     static final int MAX_WORK_TASKS = 6;
@@ -93,6 +96,22 @@ final class SelfTopicPrompts {
     }
 
     /**
+     * How a run differs from the plain "write it or stop" one.
+     *
+     * @param proceed      the candidate saw the gaps and wants the topic anyway: the stop rule is off
+     * @param replaceId    the existing topic this run rebuilds under the same id, or null
+     * @param rebuildNotes the question section of that topic, so the rebuilt one answers the same question
+     */
+    record Mode(boolean proceed, String replaceId, String rebuildNotes) {
+        static final Mode PLAIN = new Mode(false, null, "");
+    }
+
+    static String topic(String contract, TopicGenSpec spec, String provider, String model,
+                        List<String> languages, Map<String, String> existing, List<Section> sections) {
+        return topic(contract, spec, provider, model, languages, existing, sections, Mode.PLAIN);
+    }
+
+    /**
      * The prompt that writes the topic.
      *
      * @param contract   prompts/add-self-topic.md
@@ -102,7 +121,8 @@ final class SelfTopicPrompts {
      * @param sections   the profile sections chosen for this question
      */
     static String topic(String contract, TopicGenSpec spec, String provider, String model,
-                        List<String> languages, Map<String, String> existing, List<Section> sections) {
+                        List<String> languages, Map<String, String> existing, List<Section> sections,
+                        Mode mode) {
         StringBuilder sb = new StringBuilder(contract);
         sb.append("\n\n---\n\nINTERVIEW QUESTION TO PREPARE AN ANSWER TO:\n\n")
                 .append(text(spec.question()))
@@ -120,6 +140,22 @@ final class SelfTopicPrompts {
         }
 
         TopicPromptBuilder.appendLanguages(sb, languages);
+
+        if (mode.proceed()) {
+            sb.append("\n\n---\n\nPROCEED: the candidate was shown what the profile lacks for this question, ")
+                    .append("answered what they could, and chose to have the topic written anyway. Follow ")
+                    .append("\"When the run carries a PROCEED block\" of the contract: do not write ")
+                    .append(SelfTopicGenerator.MISSING_FILE).append(", write the topic, and say plainly ")
+                    .append("what is not known instead of filling it in.\n");
+        }
+        if (mode.replaceId() != null) {
+            sb.append("\n\n---\n\nREBUILD: this run replaces the existing topic `").append(mode.replaceId())
+                    .append("` with one written from the profile as it is now. The folder is gone; create ")
+                    .append("`topics-private/").append(mode.replaceId()).append("/` again and use exactly ")
+                    .append("this id. Answer the same question")
+                    .append(text(mode.rebuildNotes()).isEmpty() ? ".\n"
+                            : ", keeping its wordings:\n\n" + text(mode.rebuildNotes()) + "\n");
+        }
 
         if (!existing.isEmpty()) {
             sb.append("\n\n---\n\nEXISTING TOPICS of this domain. Do NOT create a topic for a question ")

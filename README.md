@@ -88,9 +88,16 @@ yourself, a project, why this role, salary, visa.
   folder. An optional fourth file, `work-tasks.md`, holds the real work tasks
   the Job Search App described from your commits; a question pulls in only the
   few tasks it is about. Only the sections a question needs are sent to the AI, and the
-  contract (`prompts/add-self-topic.md`) forbids inventing facts: when the
-  profile lacks what an honest answer needs, no topic is created and the run
-  ends with the list of facts to add.
+  contract (`prompts/add-self-topic.md`) forbids inventing facts. Before the
+  answer is written the app asks you about what the profile lacks, some
+  questions with a likely answer to confirm; answer what you can, mark what you
+  do not know, and the topic is written either way, saying the unknown plainly
+  instead of making it up. Your answers are kept and not asked again. A
+  generation ordered from another app has nobody to ask: it creates no topic
+  and ends with the list of facts to add.
+- **Rebuild from profile**: the button on a `me` topic writes the answer again
+  from the profile as it is now, under the same id; the current version stays
+  until the new one is ready.
 - **What a topic holds**: the question and its other wordings, a 30-second and
   a 90-second reference answer in English, the key facts behind them, follow-up
   questions with answers, and what to avoid. A lesson then drills those facts

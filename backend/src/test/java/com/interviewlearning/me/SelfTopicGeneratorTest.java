@@ -48,7 +48,7 @@ class SelfTopicGeneratorTest {
         Files.createDirectories(repo.resolve("topics/hashmap"));
         RepoPaths paths = new RepoPaths(repo.toString());
         // run() needs the two roots and the topic loader; the AI is the fake below.
-        generator = new SelfTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null, null);
+        generator = new SelfTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null, null, null);
     }
 
     /** The AI: its file-writing run is {@code writes}, and it may be stopped during it. */
@@ -238,6 +238,86 @@ class SelfTopicGeneratorTest {
         // The note comes last, after the facts, and is marked as not being one.
         assertTrue(prompt.indexOf("THE LEARNER ASKS FOR") > prompt.indexOf("PROFILE FACTS"), prompt);
         assertTrue(prompt.contains("a fact found only here is NOT a profile fact"), prompt);
+    }
+
+    private String rebuild(FakeAi ai, String id) throws IOException {
+        return generator.run(SPEC, "CONTRACT", "claude", "model-x", List.of("en"), PROFILE, ai, p -> "P1",
+                new SelfTopicGenerator.Options(true, List.of(), List.of(), id));
+    }
+
+    @Test
+    void aRebuildReplacesTheTopicUnderTheSameIdAndKeepsItsQuestion() throws IOException {
+        topic("topics-private/me-intro", "me-intro", "me");
+        write("topics-private/me-intro/learning-atoms.json", "OLD LESSON");
+        FakeAi ai = new FakeAi(() -> {
+            // The old folder is out of the way while the AI writes.
+            assertFalse(Files.exists(repo.resolve("topics-private/me-intro")));
+            topic("topics-private/me-intro", "me-intro", "me");
+            write("topics-private/me-intro/explanation.en.md", "## The question\n\nNEW\n");
+        });
+
+        assertEquals("me-intro", rebuild(ai, "me-intro"));
+
+        assertEquals(List.of("me-intro"), children("topics-private"));
+        assertTrue(Files.readString(repo.resolve("topics-private/me-intro/explanation.en.md")).contains("NEW"));
+        // The lesson belonged to the old answer.
+        assertFalse(Files.exists(repo.resolve("topics-private/me-intro/learning-atoms.json")));
+        String prompt = ai.prompts.get(0);
+        assertTrue(prompt.contains("REBUILD: this run replaces the existing topic `me-intro`"), prompt);
+        assertTrue(prompt.contains("PROCEED:"), prompt);
+        // The topic being rebuilt is not an "existing topic" to steer clear of.
+        assertFalse(prompt.contains("- topic:me-intro"), prompt);
+    }
+
+    @Test
+    void aRebuildThatFailsInAnyWayLeavesTheTopicAsItWas() throws IOException {
+        topic("topics-private/me-intro", "me-intro", "me");
+        write("topics-private/me-intro/learning-atoms.json", "OLD LESSON");
+
+        FakeAi failing = new FakeAi(() -> topic("topics-private/me-intro", "me-intro", "java"));
+        assertThrows(IllegalStateException.class, () -> rebuild(failing, "me-intro"));
+        FakeAi otherId = new FakeAi(() -> topic("topics-private/me-other", "me-other", "me"));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> rebuild(otherId, "me-intro"));
+        FakeAi stopped = new FakeAi(() -> { });
+        stopped.stopDuringRun = true;
+        assertThrows(IllegalStateException.class, () -> rebuild(stopped, "me-intro"));
+
+        assertTrue(e.getMessage().contains("instead of rebuilding me-intro"), e.getMessage());
+        assertEquals(List.of("me-intro"), children("topics-private"));
+        assertEquals("OLD LESSON",
+                Files.readString(repo.resolve("topics-private/me-intro/learning-atoms.json")));
+    }
+
+    @Test
+    void aTopicSetAsideByAKilledRebuildIsPutBackByTheNextRun() throws IOException {
+        topic("topics-private/.rebuild/me-old", "me-old", "me");
+        FakeAi ai = new FakeAi(() -> topic("topics-private/me-intro", "me-intro", "me"));
+
+        run(ai, "P1");
+
+        assertEquals(List.of("me-intro", "me-old"), children("topics-private"));
+    }
+
+    @Test
+    void onlyAPrivateMeTopicCanBeRebuilt() throws IOException {
+        FakeAi ai = new FakeAi(() -> { });
+
+        assertThrows(IllegalStateException.class, () -> rebuild(ai, "hashmap"));
+        assertThrows(IllegalStateException.class, () -> rebuild(ai, "me-missing"));
+        assertThrows(IllegalStateException.class, () -> rebuild(ai, "me-../../x"));
+        assertTrue(ai.prompts.isEmpty());
+    }
+
+    @Test
+    void sectionsChosenByTheGapsStepAreUsedWithoutPickingAgain() throws IOException {
+        FakeAi ai = new FakeAi(() -> topic("topics-private/me-intro", "me-intro", "me"));
+
+        generator.run(SPEC, "CONTRACT", "claude", "model-x", List.of("en"), PROFILE, ai,
+                p -> {
+                    throw new AssertionError("the picker must not run");
+                }, new SelfTopicGenerator.Options(true, List.of("P2"), List.of("S1"), null));
+
+        assertTrue(ai.said.contains("Using 2 of 3 profile sections: P2, S1."), ai.said.toString());
     }
 
     private void topic(String dir, String id, String domainId) throws IOException {

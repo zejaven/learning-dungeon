@@ -23,6 +23,8 @@ import { LANG_CODES, langChip, langName } from '@app/languages';
 import { entriesInTreeOrder, hasRoadmap, moduleIdOfEntry, moduleOfEntry } from '@app/roadmap';
 import { AddQuestionDialog } from '@app/shell/AddQuestionDialog';
 import { AddTopicDialog, addTopicKey } from '@app/shell/AddTopicDialog';
+import { SelfGapsDialog } from '@app/shell/SelfGapsDialog';
+import type { GenerateBody } from '@app/engine/api';
 import { AiNoteInput } from '@app/shell/AiNoteInput';
 import { AiProviderSelector } from '@app/shell/AiProviderSelector';
 import { AssistantDialog } from '@app/shell/AssistantDialog';
@@ -78,6 +80,10 @@ export function HomeScreen() {
   const [showAddQuestion, setShowAddQuestion] = useState(false);
   const [bulkKind, setBulkKind] = useState<BulkKind | null>(null);
   const [showBossFight, setShowBossFight] = useState(false);
+  // A `me` generation waiting in its gaps step: a new topic, or a rebuild of the open one.
+  const [selfGaps, setSelfGaps] = useState<
+    { key: string; body: GenerateBody; rebuild: boolean } | null
+  >(null);
   // Notes for the AI of the three generation rows; a new question starts them empty.
   const [topicNote, setTopicNote] = useState('');
   const [versionNote, setVersionNote] = useState('');
@@ -233,7 +239,7 @@ export function HomeScreen() {
 
   function generateForSelected() {
     if (!entry) return;
-    startGen(`catalog:${entry.id}`, {
+    const body: GenerateBody = {
       question: tl(entry.question, lang),
       catalogId: entry.id,
       categoryId,
@@ -241,6 +247,25 @@ export function HomeScreen() {
       style: useStyle.getState().instruction(),
       styleName: useStyle.getState().currentName(),
       note: topicNote.trim(),
+    };
+    if (domainId === 'me') {
+      setSelfGaps({ key: `catalog:${entry.id}`, body, rebuild: false });
+      return;
+    }
+    startGen(`catalog:${entry.id}`, body);
+  }
+
+  /** Writes the open `me` topic again from the profile as it is now, under the same id. */
+  function rebuildSelfTopic() {
+    if (!topic) return;
+    setSelfGaps({
+      key: `rebuild:${topic.id}`,
+      body: {
+        question: topic.bossFight[0]?.text.en ?? tl(topic.title, 'en'),
+        domainId: 'me',
+        replaceTopicId: topic.id,
+      },
+      rebuild: true,
     });
   }
 
@@ -458,6 +483,11 @@ export function HomeScreen() {
             {theoryReady && !showLesson && (
               <div className="home-theory">
                 <div className="home-theory-actions">
+                  {topic!.domainId === 'me' && (
+                    <button title={ui('rebuildTopicHint', lang)} onClick={rebuildSelfTopic}>
+                      {ui('rebuildTopic', lang)}
+                    </button>
+                  )}
                   {lessonReady && (
                     <button className="primary" onClick={() => navigate(routeForQuestion(entry!.id))}>
                       {ui('backToLesson', lang)}
@@ -599,6 +629,19 @@ export function HomeScreen() {
         />
       )}
       {showAdd && <AddTopicDialog onClose={() => setShowAdd(false)} />}
+      {selfGaps && (
+        <SelfGapsDialog
+          taskKey={selfGaps.key}
+          body={selfGaps.body}
+          title={ui(selfGaps.rebuild ? 'rebuildTopicTitle' : 'selfGapsTitle', lang)}
+          closeOnStart={!selfGaps.rebuild}
+          onDone={() => {
+            const id = selfGaps.body.replaceTopicId;
+            if (id) void useStore.getState().selectTopic(id);
+          }}
+          onClose={() => setSelfGaps(null)}
+        />
+      )}
       {showAddQuestion && <AddQuestionDialog onClose={() => setShowAddQuestion(false)} />}
       {showBossFight && <BossFightDialog onClose={() => setShowBossFight(false)} />}
       {theoryReady && <SelectionAsk containerRef={contentRef} onAsk={askAboutSelection} />}

@@ -9,6 +9,7 @@ import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.NewTopicDirs;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
+import com.interviewlearning.me.SelfAnswers;
 import com.interviewlearning.me.SelfTopicGenerator;
 import com.interviewlearning.company.CompanyTopicGenerator;
 import com.interviewlearning.topics.PrivateDomains;
@@ -67,10 +68,47 @@ public class TopicGenController {
      * @param languages  content languages to generate; null/empty = every registered one
      * @param domainId   subject area the topic belongs to; null/blank = java
      * @param note       optional note for the AI: a focus, things to skip
+     * @param proceed        {@code me} only: write the topic even where the profile lacks facts
+     *                       (the candidate went through the gaps step); null/false = stop instead
+     * @param answers        {@code me} only: what the candidate answered in the gaps step
+     * @param profileRefs    {@code me} only: the profile sections the gaps step chose
+     * @param replaceTopicId {@code me} only: rebuild this existing topic under the same id
      */
     public record GenerateRequest(String question, String catalogId, String categoryId,
                                   Integer difficulty, String style, String styleName, String provider,
-                                  List<String> languages, String domainId, String note) {
+                                  List<String> languages, String domainId, String note,
+                                  Boolean proceed, List<SelfAnswers.Answer> answers,
+                                  List<String> profileRefs, String replaceTopicId) {
+    }
+
+    /** What the gaps step needs: the question as for a generation, and the language to ask in. */
+    public record GapsRequest(String question, String note, String provider, List<String> languages,
+                              String uiLanguage, String replaceTopicId) {
+    }
+
+    /**
+     * The step before a {@code me} generation: which facts the answer needs and
+     * the profile lacks, some with a likely answer to confirm. Synchronous (two
+     * read-only runs on the cheap model); nothing is created.
+     */
+    @PostMapping("/generate/me/gaps")
+    public ResponseEntity<?> selfGaps(@RequestBody GapsRequest request) {
+        TopicGenSpec spec = new TopicGenSpec(request.question(), null, null, null, null, null,
+                request.provider(), request.languages(), PrivateDomains.ME, request.note());
+        String replaceId = blankToNull(request.replaceTopicId());
+        Optional<String> refusal = selfTopics.refusal(spec).or(() -> selfTopics.rebuildRefusal(replaceId));
+        if (refusal.isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
+        }
+        try {
+            return ResponseEntity.ok(selfTopics.gaps(spec, request.uiLanguage(), replaceId));
+        } catch (IOException | RuntimeException e) {
+            return ResponseEntity.internalServerError().body(Map.of("error", String.valueOf(e.getMessage())));
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     /**
@@ -112,12 +150,23 @@ public class TopicGenController {
         TopicGenSpec spec = new TopicGenSpec(request.question(), null, request.categoryId(),
                 request.difficulty(), null, null, request.provider(), request.languages(),
                 PrivateDomains.ME, request.note());
-        Optional<String> refusal = selfTopics.refusal(spec);
+        String replaceId = blankToNull(request.replaceTopicId());
+        Optional<String> refusal = selfTopics.refusal(spec).or(() -> selfTopics.rebuildRefusal(replaceId));
         if (refusal.isPresent()) {
             // The body, not just the status: the client shows this text as the reason.
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
         }
-        return ResponseEntity.ok(ref(selfTopics.start(spec)));
+        if (request.answers() != null && !request.answers().isEmpty()) {
+            try {
+                selfTopics.saveAnswers(request.question(), request.answers());
+            } catch (IOException e) {
+                return ResponseEntity.internalServerError()
+                        .body(Map.of("error", "Could not save the answers: " + e.getMessage()));
+            }
+        }
+        return ResponseEntity.ok(ref(selfTopics.start(spec, new SelfTopicGenerator.Options(
+                Boolean.TRUE.equals(request.proceed()),
+                request.profileRefs() == null ? List.of() : request.profileRefs(), List.of(), replaceId))));
     }
 
     /**

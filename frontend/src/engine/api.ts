@@ -368,6 +368,62 @@ export interface GenerateBody {
   note?: string;
   /** Subject area the new topic belongs to; omitted = java. */
   domainId?: string;
+  /** `me` only: write the topic even where the profile lacks facts (the gaps step was shown). */
+  proceed?: boolean;
+  /** `me` only: what the candidate answered in the gaps step. */
+  answers?: SelfAnswer[];
+  /** `me` only: the profile sections the gaps step chose. */
+  profileRefs?: string[];
+  /** `me` only: rebuild this existing topic under the same id. */
+  replaceTopicId?: string;
+}
+
+/** A fact a `me` answer needs and the profile lacks. */
+export interface SelfGap {
+  question: string;
+  why: string;
+  required: boolean;
+  /** A likely answer the profile gives grounds for; '' when there is none. */
+  suggestion: string;
+  basis: string;
+}
+
+export interface SelfAnswer {
+  question: string;
+  answer: string;
+  unknown: boolean;
+  approximate: boolean;
+}
+
+export interface SelfGapsResult {
+  gaps: SelfGap[];
+  refs: string[];
+  /** false when the AI's reply could not be read: the gaps are unknown, not absent. */
+  readable: boolean;
+}
+
+/** The step before a `me` generation: what to ask the candidate. Takes about a minute. */
+export async function fetchSelfGaps(body: {
+  question: string;
+  note?: string;
+  provider?: string;
+  languages?: string[];
+  uiLanguage: string;
+  replaceTopicId?: string;
+}): Promise<SelfGapsResult> {
+  const res = await fetch('/api/topics/generate/me/gaps', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const reason = await res
+      .json()
+      .then((b: { error?: string }) => b.error)
+      .catch(() => undefined);
+    throw new Error(reason || `Could not check the profile (${res.status})`);
+  }
+  return res.json();
 }
 
 /** Lists a topic's theory versions (v1 = on-disk, 2+ = restyled regenerations). */

@@ -88,6 +88,42 @@ In `.missing.md`, put first the facts whose absence triggered the stop, then
 the nice-to-haves. Name each one so the candidate can answer it from memory:
 the question it would answer, and the job or project it belongs to.
 
+### When the run carries a PROCEED block
+
+Then the candidate has already been shown what the profile lacks for this
+question, answered what they could, and chose to have the topic written anyway.
+Many of these facts they do not have: nobody remembers every number of a
+project from two years ago. The stop rule above is switched off: do NOT write
+`.missing.md`, write the topic.
+
+The first rule is not switched off. Still no invented facts. For each part of
+the question the facts do not cover:
+
+- Build on what IS known: the mechanism, the design decision, the order of the
+  work, the dates. A candidate who can explain exactly how something worked
+  and says plainly which figure they do not have is believed; one who produces
+  a round number is asked how it was measured.
+- Where a number, an outcome or a reason is not known, the answer says so in
+  one plain spoken sentence and moves to what the candidate can stand behind,
+  for example "I don't have the exact figure, but what I can tell you is…" or
+  "I wasn't part of that decision; my part was…". Never drop the part silently
+  and never fill it with what is typical.
+- A profile section marked approximate is an estimate or a recollection. Use it
+  hedged, the way a person says it: "roughly", "as far as I remember", "I'd
+  put it at about". In `## Key facts` it carries "(approximate)".
+- A section saying the candidate does not know something is a fact too: the
+  answer must not state that thing, and must not sound as if it were known.
+- End `## Key facts` with a sub-list "Not known" naming what the candidate
+  cannot state, so the exercises and the grader do not expect it.
+- Among the `## Follow-up questions`, include the one that probes the biggest
+  gap, answered honestly in the same way.
+- In `## What to avoid`, include making up the missing number or reason on the
+  spot, with what to say instead.
+
+The 90-second answer may then be shorter, down to 140 words: a shorter answer
+of facts beats a padded one. Rule 4 of the stop test becomes a reason to
+shorten, not to stop.
+
 ## What to create
 
 Exactly three kinds of file, in a new folder `topics-private/<id>/`. NOT under
@@ -206,8 +242,10 @@ Check, and fix what fails:
    the follow-up answers appears in `## Key facts`, and every key fact appears
    in the PROFILE FACTS block. If this check, or rule 4 of the stop test, fails
    now that the answers are written, delete the folder you created and write
-   `topics-private/.missing.md` instead: stopping late is still right.
-3. The 30-second answer is 60-80 words and the 90-second answer 180-230.
+   `topics-private/.missing.md` instead: stopping late is still right. With a
+   PROCEED block, remove or rewrite the sentence that failed instead.
+3. The 30-second answer is 60-80 words and the 90-second answer 180-230 (with a
+   PROCEED block, 140-230).
 4. `quiz.yaml` parses, has the main question first, and every entry carries
    every language key.
 5. YAML values containing `: `, `#`, quotes or leading punctuation are

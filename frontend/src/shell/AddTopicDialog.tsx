@@ -9,6 +9,7 @@ import { LanguageSelect } from './LanguageSelect';
 import { AiNoteInput } from './AiNoteInput';
 import { StyleSelector } from './StyleSelector';
 import { useBackdropClose } from './backdropClose';
+import { SelfGapsDialog } from './SelfGapsDialog';
 
 /** Task key of the free-form run, per domain (the backend keys it the same way). */
 export function addTopicKey(domainId: string): string {
@@ -29,6 +30,8 @@ export function AddTopicDialog({ onClose }: { onClose: () => void }) {
   const start = useGeneration((s) => s.start);
   const [question, setQuestion] = useState('');
   const [note, setNote] = useState('');
+  // The `me` domain asks about missing facts first; the dialog below takes over.
+  const [askGaps, setAskGaps] = useState(false);
 
   const running = task?.status === 'running';
   const showForm = !task; // once a task exists, show its stream instead of the form
@@ -36,6 +39,10 @@ export function AddTopicDialog({ onClose }: { onClose: () => void }) {
 
   function generate() {
     if (!question.trim() || running) return;
+    if (domainId === 'me') {
+      setAskGaps(true);
+      return;
+    }
     start(key, {
       question,
       style: useStyle.getState().instruction(),
@@ -46,6 +53,16 @@ export function AddTopicDialog({ onClose }: { onClose: () => void }) {
   }
 
   const backdrop = useBackdropClose(onClose);
+  if (askGaps) {
+    return (
+      <SelfGapsDialog
+        taskKey={key}
+        body={{ question, domainId, note: note.trim() }}
+        title={ui('selfGapsTitle', lang)}
+        onClose={onClose}
+      />
+    );
+  }
   return (
     <div className="dialog-backdrop" {...backdrop}>
       <div className="dialog" onClick={(e) => e.stopPropagation()}>

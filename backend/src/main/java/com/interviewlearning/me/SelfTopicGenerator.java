@@ -84,7 +84,7 @@ public class SelfTopicGenerator {
      * @param replaceId  the existing topic to rebuild under the same id, or null
      */
     public record Options(boolean proceed, List<String> refs, List<String> answerRefs, String replaceId) {
-        static final Options PLAIN = new Options(false, List.of(), List.of(), null);
+        public static final Options PLAIN = new Options(false, List.of(), List.of(), null);
     }
 
     /** The gaps step's answer: what to ask, and the sections it read (handed back to the generation). */
@@ -257,13 +257,19 @@ public class SelfTopicGenerator {
         restoreLeftovers(privateRoot);
         String replaceId = options.replaceId();
         if (replaceId == null) {
-            return write(spec, contract, provider, model, languages, sections, steps, ask, options, "");
+            String id = write(spec, contract, provider, model, languages, sections, steps, ask, options, "");
+            stampCatalogId(id, catalogId(spec.catalogId()));
+            return id;
         }
         Optional<String> refusal = rebuildRefusal(replaceId);
         if (refusal.isPresent()) {
             throw new IllegalStateException(refusal.get());
         }
         String notes = rebuildNotes(replaceId); // read before the folder moves
+        // The rebuilt topic answers the same catalogue question, so it keeps its place in the tree.
+        String catalogId = catalogId(spec.catalogId() != null ? spec.catalogId()
+                : topics.listTopics().stream().filter(t -> t.id().equals(replaceId))
+                        .map(TopicSummary::catalogId).findFirst().orElse(null));
         Path current = privateRoot.resolve(replaceId);
         Path backup = privateRoot.resolve(REBUILD_DIR).resolve(replaceId);
         Files.createDirectories(backup.getParent());
@@ -276,6 +282,7 @@ public class SelfTopicGenerator {
                 throw new IllegalStateException("The AI created " + id + " instead of rebuilding "
                         + replaceId + "; the topic was left as it was.");
             }
+            stampCatalogId(id, catalogId);
             deleteRecursively(backup);
             deleteIfEmpty(backup.getParent());
             return id;
@@ -289,6 +296,28 @@ public class SelfTopicGenerator {
             }
             throw e;
         }
+    }
+
+    /** A catalogue entry id fit to be written into YAML as it is, or null. */
+    static String catalogId(String id) {
+        return id != null && id.matches("[a-z0-9][a-z0-9-]{0,80}") ? id : null;
+    }
+
+    /**
+     * Links the topic to the catalogue question it answers ({@code catalogId} in topic.yaml),
+     * set here rather than asked of the AI: a lost link leaves the question in the tree with no
+     * topic, and the Job Search App waiting for a topic that exists.
+     */
+    private void stampCatalogId(String id, String catalogId) throws IOException {
+        if (catalogId == null) {
+            return;
+        }
+        Path yaml = repoPaths.privateTopicsDir().resolve(id).resolve("topic.yaml");
+        String text = Files.readString(yaml, StandardCharsets.UTF_8).replaceAll("(?m)^catalogId:.*(\\R|$)", "");
+        if (!text.isEmpty() && !text.endsWith("\n")) {
+            text += "\n";
+        }
+        Files.writeString(yaml, text + "catalogId: " + catalogId + "\n", StandardCharsets.UTF_8);
     }
 
     /** Puts back a topic a killed rebuild left set aside. Only one me run exists at a time, so any is stale. */

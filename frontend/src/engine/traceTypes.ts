@@ -162,6 +162,10 @@ export interface ManualQuestion {
   categoryName: string | null;
   difficulty: number;
   question: Localized;
+  /** The tree it waits in: 'java' (default) or 'me'. */
+  domainId?: string;
+  /** Context for the AI when its topic is generated (pre-filled in "Note for the AI"). */
+  note?: string | null;
 }
 
 /** One theory version of a topic (v1 = on-disk; 2+ = restyled regenerations). */

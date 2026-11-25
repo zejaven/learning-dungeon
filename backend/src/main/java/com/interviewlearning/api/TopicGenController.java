@@ -147,7 +147,8 @@ public class TopicGenController {
      * outside the app with {@code domainId: me}, {@code question} and {@code note}.
      */
     private ResponseEntity<Map<String, String>> generateSelfTopic(GenerateRequest request) {
-        TopicGenSpec spec = new TopicGenSpec(request.question(), null, request.categoryId(),
+        // catalogId: a hand-added me question (e.g. from the Job Search App) the topic answers
+        TopicGenSpec spec = new TopicGenSpec(request.question(), request.catalogId(), request.categoryId(),
                 request.difficulty(), null, null, request.provider(), request.languages(),
                 PrivateDomains.ME, request.note());
         String replaceId = blankToNull(request.replaceTopicId());

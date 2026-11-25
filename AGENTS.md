@@ -48,9 +48,20 @@ an employer before an interview; see The private `company` domain).
 - The header renders domain-switcher pills; the app title is the active
   domain's title. A deep link to a topic of another domain (`#/q/ndm-...`)
   auto-switches the domain.
-- Only the `java` domain has the static `CATALOG`, manual questions, and the
-  "Add question" button; other domains build their category tree purely from
-  their topics' `categoryId`/`categoryName`. The `java` tree is additionally
+- Only the `java` domain has the static `CATALOG` and the "Add question"
+  button; other domains build their category tree purely from their topics'
+  `categoryId`/`categoryName`. Manual questions carry a `domainId` (`java`
+  default, or `me`) and an optional `note`: the Job Search App puts the
+  about-me questions it expects at an interview into the `me` tree with that
+  interview as the note (`POST /api/questions`, `domainId: me`), and their
+  topics are generated here — the gaps step is why. A `me` question is
+  classified into the five `me-*` categories, its English text is kept as
+  given (asked in English; the other languages only label the tree), one
+  question per text (adding it again returns the same id), and the note
+  pre-fills "Note for the AI". The topic generated for it gets `catalogId:
+  manual-N` stamped into topic.yaml by `SelfTopicGenerator` (not asked of the
+  AI; a rebuild keeps it): that link is how the tree attaches the topic to the
+  question and how the Job Search App sees *topic ready*. The `java` tree is additionally
   arranged into roadmap stages and modules (see Frontend Notes).
 - "Add topic" works in every domain: the request carries `domainId`, and
   `TopicPromptBuilder.appendDomain` adds a block that overrides the Java-shaped

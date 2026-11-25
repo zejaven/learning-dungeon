@@ -8,6 +8,7 @@ import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.lang.ContentLanguages;
 import com.interviewlearning.questions.QuestionRepository;
 import com.interviewlearning.questions.QuestionRepository.ManualQuestion;
+import com.interviewlearning.topics.PrivateDomains;
 import com.interviewlearning.topics.TopicDtos.Localized;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -62,12 +64,23 @@ public class QuestionController {
         this.repoPaths = repoPaths;
     }
 
+    /** {@code domainId}: the tree the question waits in; {@code note}: context for its generation. */
     public record QuestionDto(String id, String categoryId, String categoryName,
-                              int difficulty, Localized question) {
+                              int difficulty, Localized question, String domainId, String note) {
     }
 
-    public record AddRequest(String text, String provider) {
+    /**
+     * @param domainId {@code java} (default) or {@code me}; a question about the candidate is
+     *                 kept in English, its topic is generated from the profile in the app
+     * @param note     context for that generation (which interview, why it is expected)
+     */
+    public record AddRequest(String text, String provider, String domainId, String note) {
     }
+
+    /** Me categories the classifier may choose from; the generation contract lists the same five. */
+    static final String ME_CATEGORY_IDS = "me-intro, me-experience, me-motivation, me-behavioural, me-logistics";
+
+    static final int MAX_NOTE = 2000;
 
     @GetMapping
     public List<QuestionDto> list() {
@@ -84,6 +97,22 @@ public class QuestionController {
         if (request.text() == null || request.text().isBlank()) {
             return ResponseEntity.badRequest().body("Empty question.");
         }
+        String domainId = request.domainId() == null || request.domainId().isBlank()
+                ? "java" : request.domainId().trim();
+        if (!domainId.equals("java") && !domainId.equals(PrivateDomains.ME)) {
+            return ResponseEntity.badRequest().body("Questions can be added to java or me, not " + domainId + ".");
+        }
+        boolean me = domainId.equals(PrivateDomains.ME);
+        if (me) {
+            // Ordered again for the same interview, or by a second vacancy: the question is already waiting.
+            Optional<ManualQuestion> same = questions.list().stream()
+                    .filter(q -> PrivateDomains.ME.equals(q.domainId()))
+                    .filter(q -> normalize(q.question().get("en")).equals(normalize(request.text())))
+                    .findFirst();
+            if (same.isPresent()) {
+                return ResponseEntity.ok(toDto(same.get()));
+            }
+        }
         Path dir;
         try {
             dir = Files.createTempDirectory("classify-");
@@ -92,10 +121,14 @@ public class QuestionController {
         }
         Path jsonPath = dir.resolve("out.json");
         try {
-            ai.runForResult(request.provider(), classifyPrompt(request.text().trim(), jsonPath), AiTask.CLASSIFY);
+            ai.runForResult(request.provider(), me ? classifyMePrompt(request.text().trim(), jsonPath)
+                    : classifyPrompt(request.text().trim(), jsonPath), AiTask.CLASSIFY);
             JsonNode c = mapper.readTree(Files.readString(jsonPath, StandardCharsets.UTF_8));
 
-            String categoryId = text(c, "categoryId", "other");
+            String categoryId = text(c, "categoryId", me ? "me-experience" : "other");
+            if (me && !ME_CATEGORY_IDS.contains(categoryId)) {
+                categoryId = "me-experience";
+            }
             String categoryName = c.hasNonNull("categoryName") ? c.get("categoryName").asText() : null;
             int difficulty = clampDifficulty(c.path("difficulty").asInt(2));
             // One entry per language the classifier translated the question into;
@@ -109,7 +142,14 @@ public class QuestionController {
                 }
             }
 
-            ManualQuestion saved = questions.add(categoryId, categoryName, difficulty, texts);
+            if (me) {
+                // Asked in English at the interview: the English text is the user's own, never a
+                // translation back; the other languages only label the tree.
+                texts.put("en", fallback);
+                categoryName = null;
+            }
+            ManualQuestion saved = questions.add(categoryId, categoryName, difficulty, texts, domainId,
+                    note(request.note()));
             return ResponseEntity.ok(toDto(saved));
         } catch (IOException e) {
             return ResponseEntity.internalServerError().body("Classification failed: " + e.getMessage());
@@ -132,7 +172,38 @@ public class QuestionController {
 
     private static QuestionDto toDto(ManualQuestion q) {
         return new QuestionDto("manual-" + q.id(), q.categoryId(), q.categoryName(),
-                q.difficulty(), q.question());
+                q.difficulty(), q.question(), q.domainId(), q.note());
+    }
+
+    private static String note(String note) {
+        String t = note == null ? "" : note.strip();
+        return t.isEmpty() ? null : t.length() <= MAX_NOTE ? t : t.substring(0, MAX_NOTE);
+    }
+
+    static String normalize(String text) {
+        return text == null ? "" : text.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** As {@link #classifyPrompt}, for a question about the candidate: one of the five me categories. */
+    private String classifyMePrompt(String question, Path jsonPath) {
+        String textFields = ContentLanguages.ALL.stream()
+                .map(lang -> "\"" + lang + "\":\"<question in "
+                        + ContentLanguages.englishName(lang) + ">\"")
+                .collect(java.util.stream.Collectors.joining(","));
+        return "Classify an interview question about the candidate themselves (not a technical one). "
+                + "Write a JSON object (UTF-8) to the file:\n" + jsonPath.toAbsolutePath() + "\n"
+                + "with exactly these fields and nothing else:\n"
+                + "{\"categoryId\":\"<id>\",\"difficulty\":<1|2|3>," + textFields + "}\n"
+                + "Rules:\n"
+                + "- categoryId: exactly one of " + ME_CATEGORY_IDS + " (intro: tell me about yourself, "
+                + "walk me through your CV; experience: a role, a project, a technology used; motivation: "
+                + "why this role, company or country, why you left; behavioural: \"tell me about a time\"; "
+                + "logistics: salary, visa, notice period, location).\n"
+                + "- difficulty: 1 routine screening, 2 needs a story, 3 hard or sensitive.\n"
+                + "- the question in each language (translate it; keep names of technologies, companies "
+                + "and task keys as they are).\n"
+                + "Write ONLY the JSON to that file; print nothing to stdout.\n\n"
+                + "QUESTION:\n" + question;
     }
 
     private static int clampDifficulty(int d) {

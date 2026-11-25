@@ -157,6 +157,10 @@ public class DbInitializer {
                 """);
         jdbc.execute("ALTER TABLE manual_question DROP COLUMN IF EXISTS en");
         jdbc.execute("ALTER TABLE manual_question DROP COLUMN IF EXISTS ru");
+        // A question about the candidate (domain `me`) waits in its own tree, with the
+        // context it came with (which interview, why it is expected) as a note for the AI.
+        jdbc.execute("ALTER TABLE manual_question ADD COLUMN IF NOT EXISTS domain_id TEXT NOT NULL DEFAULT 'java'");
+        jdbc.execute("ALTER TABLE manual_question ADD COLUMN IF NOT EXISTS note TEXT");
 
         // Regenerated theory versions: version 1 is the on-disk explanation;
         // versions 2+ are stored here, each tagged with the style used.

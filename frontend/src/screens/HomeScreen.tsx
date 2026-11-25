@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildAllCatalogs, buildCatalog, findCatalogEntry } from '@app/catalog';
+import { buildAllCatalogs, buildCatalog, domainOfEntry, findCatalogEntry } from '@app/catalog';
 import { DOMAINS, domainById, domainOf } from '@app/domains';
 import { useAi } from '@app/engine/aiStore';
 import { useBulk } from '@app/engine/bulkStore';
@@ -189,7 +189,12 @@ export function HomeScreen() {
 
   // A deep link into another domain switches the app to that domain.
   const entryTopic = entry?.topicId ? topics.find((t) => t.id === entry.topicId) : undefined;
-  const entryDomain = entryTopic ? domainOf(entryTopic) : null;
+  // A question without a topic yet (a hand-added `me` one) belongs to the tree it is in.
+  const entryDomain = entryTopic
+    ? domainOf(entryTopic)
+    : entry
+      ? domainOfEntry(topics, manualQuestions, entry.id)
+      : null;
   useEffect(() => {
     if (entryDomain && entryDomain !== domainId) setDomain(entryDomain);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,8 +244,10 @@ export function HomeScreen() {
 
   function generateForSelected() {
     if (!entry) return;
+    const self = (entryDomain ?? domainId) === 'me';
     const body: GenerateBody = {
-      question: tl(entry.question, lang),
+      // A question about the candidate is asked in English; the other languages only label the tree.
+      question: self ? (entry.question.en ?? tl(entry.question, lang)) : tl(entry.question, lang),
       catalogId: entry.id,
       categoryId,
       difficulty: entry.difficulty,
@@ -248,8 +255,8 @@ export function HomeScreen() {
       styleName: useStyle.getState().currentName(),
       note: topicNote.trim(),
     };
-    if (domainId === 'me') {
-      setSelfGaps({ key: `catalog:${entry.id}`, body, rebuild: false });
+    if (self) {
+      setSelfGaps({ key: `catalog:${entry.id}`, body: { ...body, domainId: 'me' }, rebuild: false });
       return;
     }
     startGen(`catalog:${entry.id}`, body);
@@ -270,7 +277,8 @@ export function HomeScreen() {
   }
 
   useEffect(() => {
-    setTopicNote('');
+    // A question that came with context (from the Job Search App) starts with it as the note.
+    setTopicNote(entry?.note ?? '');
     setVersionNote('');
     setLessonNote('');
   }, [entry?.id]);

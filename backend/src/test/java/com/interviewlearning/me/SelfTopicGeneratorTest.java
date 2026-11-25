@@ -299,6 +299,30 @@ class SelfTopicGeneratorTest {
     }
 
     @Test
+    void aTopicForACatalogueQuestionIsLinkedToItAndARebuildKeepsTheLink() throws IOException {
+        TopicGenSpec fromCatalogue = new TopicGenSpec("Tell me about yourself.", "manual-7", null, null,
+                null, null, "claude", List.of("en"), "me", null);
+        FakeAi first = new FakeAi(() -> {
+            topic("topics-private/me-intro", "me-intro", "me");
+            // whatever the AI wrote there is not trusted
+            write("topics-private/me-intro/topic.yaml", Files.readString(
+                    repo.resolve("topics-private/me-intro/topic.yaml")) + "catalogId: something-else\n");
+        });
+        generator.run(fromCatalogue, "CONTRACT", "claude", "m", List.of("en"), PROFILE, first, p -> "P1",
+                SelfTopicGenerator.Options.PLAIN);
+        String yaml = Files.readString(repo.resolve("topics-private/me-intro/topic.yaml"));
+        assertTrue(yaml.endsWith("catalogId: manual-7\n"), yaml);
+        assertFalse(yaml.contains("something-else"), yaml);
+
+        FakeAi again = new FakeAi(() -> topic("topics-private/me-intro", "me-intro", "me"));
+        rebuild(again, "me-intro");
+
+        assertTrue(Files.readString(repo.resolve("topics-private/me-intro/topic.yaml"))
+                .contains("catalogId: manual-7\n"));
+        assertEquals(null, SelfTopicGenerator.catalogId("x: y\nid: evil"));
+    }
+
+    @Test
     void onlyAPrivateMeTopicCanBeRebuilt() throws IOException {
         FakeAi ai = new FakeAi(() -> { });
 

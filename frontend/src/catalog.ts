@@ -31,6 +31,8 @@ export interface CatalogEntry {
   order?: number;
   /** A roadmap question marked as extra: rarely asked, fine to skip. */
   optional?: boolean;
+  /** A hand-added question's context for the AI, pre-filled when its topic is generated. */
+  note?: string;
 }
 
 /** Tree sort: explicit order (lecture number) first, then difficulty stars. */
@@ -440,8 +442,18 @@ function prettifyCategoryId(id: string): string {
  * gives the QA and NDM trees Russian labels without duplicating them in every
  * topic.yaml.
  */
+/** The five categories of the `me` domain (prompts/add-self-topic.md), for a tree a question opens first. */
+const ME_CATEGORIES: Record<string, Localized> = {
+  'me-intro': { en: 'Introduction', ru: 'Знакомство' },
+  'me-experience': { en: 'Experience', ru: 'Опыт' },
+  'me-motivation': { en: 'Motivation', ru: 'Мотивация' },
+  'me-behavioural': { en: 'Behavioural', ru: 'Поведенческие' },
+  'me-logistics': { en: 'Logistics', ru: 'Условия' },
+};
+
 function categoryLabel(category: Localized | undefined, name: string, id: string): Localized {
   if (category && Object.values(category).some((v) => v && v.trim())) return category;
+  if (ME_CATEGORIES[id]) return ME_CATEGORIES[id];
   const fallback = name?.trim() ? name : prettifyCategoryId(id);
   return LANG_CODES.reduce<Localized>((acc, code) => ({ ...acc, [code]: fallback }), {});
 }
@@ -477,7 +489,7 @@ export function buildCatalog(
   // Hand-added questions become catalog entries under their AI-chosen category
   // (creating it if new). Added before topics so a topic generated for one can
   // re-attach via catalogId.
-  for (const q of isJava ? manualQuestions : []) {
+  for (const q of manualQuestions.filter((m) => (m.domainId ?? 'java') === domainId)) {
     let cat = byCategory.get(q.categoryId);
     if (!cat) {
       cat = {
@@ -488,7 +500,12 @@ export function buildCatalog(
       cats.push(cat);
       byCategory.set(cat.id, cat);
     }
-    cat.entries.push({ id: q.id, question: q.question, difficulty: normalizeDifficulty(q.difficulty) });
+    cat.entries.push({
+      id: q.id,
+      question: q.question,
+      difficulty: normalizeDifficulty(q.difficulty),
+      note: q.note ?? undefined,
+    });
   }
 
   // Roadmap questions nobody has generated yet are entries like any other, and

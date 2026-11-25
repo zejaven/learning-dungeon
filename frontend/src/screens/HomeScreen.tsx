@@ -190,11 +190,13 @@ export function HomeScreen() {
   // A deep link into another domain switches the app to that domain.
   const entryTopic = entry?.topicId ? topics.find((t) => t.id === entry.topicId) : undefined;
   // A question without a topic yet (a hand-added `me` one) belongs to the tree it is in.
-  const entryDomain = entryTopic
-    ? domainOf(entryTopic)
-    : entry
-      ? domainOfEntry(topics, manualQuestions, entry.id)
-      : null;
+  // Finding that tree builds every domain's catalogue, so it is not redone on each render.
+  const entryId = entry?.id ?? null;
+  const topiclessDomain = useMemo(
+    () => (entryId && !entryTopic ? domainOfEntry(topics, manualQuestions, entryId) : null),
+    [entryId, entryTopic, topics, manualQuestions],
+  );
+  const entryDomain = entryTopic ? domainOf(entryTopic) : topiclessDomain;
   useEffect(() => {
     if (entryDomain && entryDomain !== domainId) setDomain(entryDomain);
     // eslint-disable-next-line react-hooks/exhaustive-deps

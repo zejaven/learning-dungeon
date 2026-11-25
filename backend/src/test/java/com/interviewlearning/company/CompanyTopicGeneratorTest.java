@@ -215,6 +215,22 @@ class CompanyTopicGeneratorTest {
         assertFalse(generator.refusal(spec("Other Co", BRIEF)).isPresent());
     }
 
+    @Test
+    void theSameCompanyUnderAnotherSpellingIsStillADuplicate() throws IOException {
+        // The AI titled the topic itself, and its id is a slug of the name.
+        topic("topics-private/company-globex-corp", "company-globex-corp", "company", "Globex Corporation");
+        topic("topics-private/company-initech", "company-initech", "company", "Initech payroll software");
+
+        assertTrue(generator.refusal(spec("Globex", BRIEF)).orElseThrow().contains("company-globex-corp"));
+        assertTrue(generator.refusal(spec("GLOBEX, Inc.", BRIEF)).isPresent());
+        assertTrue(generator.refusal(spec("Initech Ltd", BRIEF)).orElseThrow().contains("company-initech"));
+        assertFalse(generator.refusal(spec("Globex Payments", BRIEF)).isPresent());
+
+        assertEquals("acme", CompanyTopicGenerator.companyKey("The ACME Co."));
+        assertEquals("thecompany", CompanyTopicGenerator.companyKey("The Company"));
+        assertEquals("", CompanyTopicGenerator.companyKey("  "));
+    }
+
     private static TopicGenSpec spec(String company, String brief) {
         return new TopicGenSpec(company, null, null, null, null, null, "claude", List.of("en"), "company", brief);
     }

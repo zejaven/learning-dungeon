@@ -96,7 +96,10 @@ public class TopicGenController {
         TopicGenSpec spec = new TopicGenSpec(request.question(), null, null, null, null, null,
                 request.provider(), request.languages(), PrivateDomains.ME, request.note());
         String replaceId = blankToNull(request.replaceTopicId());
-        Optional<String> refusal = selfTopics.refusal(spec).or(() -> selfTopics.rebuildRefusal(replaceId));
+        // Busy is checked here too: answers typed in the dialog would otherwise be refused at the end.
+        Optional<String> refusal = busy(SelfTopicGenerator.key())
+                .or(() -> selfTopics.refusal(spec))
+                .or(() -> selfTopics.rebuildRefusal(replaceId));
         if (refusal.isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
         }
@@ -105,6 +108,20 @@ public class TopicGenController {
         } catch (IOException | RuntimeException e) {
             return ResponseEntity.internalServerError().body(Map.of("error", String.valueOf(e.getMessage())));
         }
+    }
+
+    /**
+     * A private domain has one generation key, so a second order would join the run of
+     * ANOTHER question (or company): its question, note and answers would be dropped
+     * while the caller is told it started. It is refused instead, before anything of it
+     * is saved; the caller orders it again once {@code /generate/active} no longer lists
+     * the key.
+     */
+    private Optional<String> busy(String key) {
+        return generation.runningKeys().contains(key)
+                ? Optional.of("Another topic of this domain is being generated (" + key + "). Wait until it "
+                        + "finishes, then order this one again.")
+                : Optional.empty();
     }
 
     private static String blankToNull(String s) {
@@ -152,7 +169,9 @@ public class TopicGenController {
                 request.difficulty(), null, null, request.provider(), request.languages(),
                 PrivateDomains.ME, request.note());
         String replaceId = blankToNull(request.replaceTopicId());
-        Optional<String> refusal = selfTopics.refusal(spec).or(() -> selfTopics.rebuildRefusal(replaceId));
+        Optional<String> refusal = busy(SelfTopicGenerator.key())
+                .or(() -> selfTopics.refusal(spec))
+                .or(() -> selfTopics.rebuildRefusal(replaceId));
         if (refusal.isPresent()) {
             // The body, not just the status: the client shows this text as the reason.
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
@@ -178,7 +197,7 @@ public class TopicGenController {
     private ResponseEntity<Map<String, String>> generateCompanyTopic(GenerateRequest request) {
         TopicGenSpec spec = new TopicGenSpec(request.question(), null, null, null, null, null,
                 request.provider(), request.languages(), PrivateDomains.COMPANY, request.note());
-        Optional<String> refusal = companyTopics.refusal(spec);
+        Optional<String> refusal = busy(CompanyTopicGenerator.key()).or(() -> companyTopics.refusal(spec));
         if (refusal.isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
         }
@@ -218,7 +237,6 @@ public class TopicGenController {
         return Map.of("cancelled", generation.cancel(taskId));
     }
 
-    /** Tasks still running, so the frontend can reattach after a reload. */
     /**
      * The private domains this build can generate. Another app asks this before
      * ordering a private topic: a build that does not know the domain would run
@@ -229,6 +247,7 @@ public class TopicGenController {
         return PrivateDomains.all();
     }
 
+    /** Tasks still running, so the frontend can reattach after a reload. */
     @GetMapping("/generate/active")
     public List<Map<String, String>> active() {
         return generation.running();

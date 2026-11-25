@@ -98,9 +98,15 @@ public class CompanyTopicGenerator {
             return Optional.of("The company brief is missing or too short (send it as the note): a company "
                     + "topic is written only from a brief, never from the AI's own knowledge.");
         }
+        String wanted = companyKey(company);
         for (TopicSummary t : topics.listTopics()) {
-            if (PrivateDomains.COMPANY.equals(t.domainId())
-                    && company.equalsIgnoreCase(t.title().label(ContentLanguages.defaultLanguage()).trim())) {
+            if (!PrivateDomains.COMPANY.equals(t.domainId())) {
+                continue;
+            }
+            // The AI titles the topic itself ("Acme Inc." for "Acme"), and its id is a slug of the name.
+            boolean same = companyKey(t.title().label(ContentLanguages.defaultLanguage())).equals(wanted)
+                    || companyKey(t.id().substring(Math.min(ID_PREFIX.length(), t.id().length()))).equals(wanted);
+            if (!wanted.isEmpty() && same) {
                 return Optional.of("A topic about " + company + " already exists (" + t.id()
                         + "). Delete it first to generate it again from a new brief.");
             }
@@ -294,6 +300,27 @@ public class CompanyTopicGenerator {
                 Files.deleteIfExists(p);
             }
         }
+    }
+
+    /** Legal-form words that do not tell one company from another. */
+    private static final Set<String> LEGAL_FORMS = Set.of("inc", "incorporated", "ltd", "limited", "llc", "llp",
+            "plc", "corp", "corporation", "co", "company", "gmbh", "ag", "sa", "sas", "bv", "nv", "pty", "oy",
+            "ab", "as", "srl", "spa", "kg", "group", "holdings", "the");
+
+    /**
+     * A company name as a comparison key: lower case, letters and digits only, legal
+     * forms dropped. "Acme Inc.", "ACME" and the id slug "acme" give the same key,
+     * so the same employer is not written twice under two spellings.
+     */
+    static String companyKey(String name) {
+        String plain = text(name).toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        if (plain.isEmpty()) {
+            return "";
+        }
+        List<String> words = new ArrayList<>(List.of(plain.split(" ")));
+        List<String> kept = words.stream().filter(w -> !LEGAL_FORMS.contains(w)).toList();
+        // A name that is nothing but such words ("The Company") stays as it is.
+        return String.join("", kept.isEmpty() ? words : kept);
     }
 
     private static String text(String s) {

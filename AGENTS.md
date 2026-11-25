@@ -94,7 +94,13 @@ public repository.
   website and orders the topic; the "Add topic" dialog works too if a brief is
   pasted as the note. Without a name, with a brief under
   `MIN_BRIEF_CHARS`, or for a company that already has a topic, the endpoint
-  answers 409 with `{"error": ...}`.
+  answers 409 with `{"error": ...}`. "Already has a topic" compares
+  `CompanyTopicGenerator.companyKey` (case, punctuation and legal forms
+  dropped) with each topic's title and id slug, since the AI titles the topic
+  itself. A private domain has ONE generation key, so while its run is going
+  a second order (here, in `me` and in the gaps step) is refused with 409 too,
+  instead of silently joining the run of another question and dropping its
+  note and answers; order again once `/generate/active` no longer lists it.
 - `GET /api/topics/generate/private-domains` lists the private domains this
   build generates. A caller must check it before ordering: a build that does
   not know `company` would treat it as an ordinary new domain and write the

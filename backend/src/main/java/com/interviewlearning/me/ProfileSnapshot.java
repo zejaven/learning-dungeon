@@ -31,6 +31,11 @@ public class ProfileSnapshot {
     static final String PROFILE = "candidate-profile.md";
     static final String RESUME = "resume.md";
     static final String SCREENING = "screening-answers.md";
+    /** Optional: the candidate's real work tasks, described from their commits by the Job Search App. */
+    static final String WORK_TASKS = "work-tasks.md";
+
+    /** The ref prefix of a work-task section. They are long, so they are never sent wholesale. */
+    static final String WORK_TASK_PREFIX = "W";
 
     /**
      * One piece of the snapshot.
@@ -74,7 +79,8 @@ public class ProfileSnapshot {
             throw new IllegalStateException(problem.get());
         }
         Path dir = Path.of(configuredDir);
-        return parse(read(dir.resolve(PROFILE)), read(dir.resolve(RESUME)), read(dir.resolve(SCREENING)));
+        return parse(read(dir.resolve(PROFILE)), read(dir.resolve(RESUME)), read(dir.resolve(SCREENING)),
+                read(dir.resolve(WORK_TASKS)));
     }
 
     private static String read(Path file) throws IOException {
@@ -82,11 +88,51 @@ public class ProfileSnapshot {
     }
 
     static List<Section> parse(String profile, String resume, String screening) {
+        return parse(profile, resume, screening, "");
+    }
+
+    static List<Section> parse(String profile, String resume, String screening, String workTasks) {
         List<Section> sections = new ArrayList<>();
         sections.addAll(profileSections(profile));
         sections.addAll(resumeSections(resume));
         sections.addAll(screeningSections(screening));
+        sections.addAll(workTaskSections(workTasks));
         return sections;
+    }
+
+    /** Whether the section is a work task ({@code W…}): detail to pick from, not part of the base profile. */
+    public static boolean isWorkTask(Section section) {
+        return section.ref().startsWith(WORK_TASK_PREFIX);
+    }
+
+    private static final Pattern WORK_TASK_ENTRY = Pattern.compile("^###\\s+(.+?)\\s*$");
+
+    /**
+     * work-tasks.md: one {@code ### <key> — <title>} per task, its description below with deeper
+     * headings. Each task is a section of its own, so a question about one technology pulls the
+     * one or two tasks that used it, not all seventy. Text before the first task is an intro and
+     * is dropped.
+     */
+    private static List<Section> workTaskSections(String text) {
+        List<Section> out = new ArrayList<>();
+        String heading = null;
+        StringBuilder body = new StringBuilder();
+        for (String line : stripFrontmatter(text).split("\n", -1)) {
+            Matcher m = WORK_TASK_ENTRY.matcher(line.stripTrailing());
+            if (m.matches()) {
+                if (heading != null) {
+                    add(out, WORK_TASK_PREFIX, WORK_TASKS, heading, body);
+                }
+                body.setLength(0);
+                heading = m.group(1);
+            } else {
+                body.append(line).append('\n');
+            }
+        }
+        if (heading != null) {
+            add(out, WORK_TASK_PREFIX, WORK_TASKS, heading, body);
+        }
+        return out;
     }
 
     /** The outline a picker chooses from: refs and headings, never the content. */

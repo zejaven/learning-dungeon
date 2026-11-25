@@ -38,6 +38,10 @@ final class SelfTopicPrompts {
                 .append("- When in doubt, include the section: a missing fact stops the generation, an ")
                 .append("extra section only costs a few lines.\n")
                 .append("- Leave out what the question clearly does not touch.\n")
+                .append("- Sections whose ref starts with W are real work tasks the candidate did, each a ")
+                .append("full page. Choose only the ones this question is about (a technology, a kind of ")
+                .append("problem, a project it names or clearly needs an example of), at most ")
+                .append(MAX_WORK_TASKS).append(".\n")
                 .append("Reply with ONE line: the refs separated by commas, e.g. `P1, P3, S12`. No other ")
                 .append("text. Do not create or edit files.\n\n")
                 .append("QUESTION:\n").append(text(spec.question())).append("\n");
@@ -49,7 +53,10 @@ final class SelfTopicPrompts {
         return sb.toString();
     }
 
-    private static final Pattern REF = Pattern.compile("\\b[PRS]\\d+\\b");
+    private static final Pattern REF = Pattern.compile("\\b[PRSW]\\d+\\b");
+
+    /** Work-task sections are a page each: more than this in one prompt drowns the question. */
+    static final int MAX_WORK_TASKS = 6;
 
     /**
      * The sections the picker named, in profile order. An answer naming no known
@@ -62,8 +69,27 @@ final class SelfTopicPrompts {
         while (m.find()) {
             refs.add(m.group());
         }
-        List<Section> chosen = sections.stream().filter(s -> refs.contains(s.ref())).toList();
-        return chosen.isEmpty() ? sections : chosen;
+        List<Section> chosen = new ArrayList<>();
+        int workTasks = 0;
+        for (Section s : sections) {
+            if (!refs.contains(s.ref())) {
+                continue;
+            }
+            // In file order, which is most significant first: the cap keeps the strongest.
+            if (!ProfileSnapshot.isWorkTask(s) || workTasks++ < MAX_WORK_TASKS) {
+                chosen.add(s);
+            }
+        }
+        return chosen.isEmpty() ? withoutWorkTasks(sections) : chosen;
+    }
+
+    /**
+     * "Everything" for the safe failure: the whole profile, but not the work tasks. They are
+     * optional depth and run to hundreds of kilobytes together; a question that needed one and
+     * did not get it stops with "facts are missing", which is the honest outcome.
+     */
+    static List<Section> withoutWorkTasks(List<Section> sections) {
+        return sections.stream().filter(s -> !ProfileSnapshot.isWorkTask(s)).toList();
     }
 
     /**

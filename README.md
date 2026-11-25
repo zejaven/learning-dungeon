@@ -85,7 +85,9 @@ yourself, a project, why this role, salary, visa.
 - **Generated from the profile**: the facts come from the profile snapshot the
   Job Search App exports (`candidate-profile.md`, `resume.md`,
   `screening-answers.md`). Point `me.profile-dir` in `config/secret.yml` at that
-  folder. Only the sections a question needs are sent to the AI, and the
+  folder. An optional fourth file, `work-tasks.md`, holds the real work tasks
+  the Job Search App described from your commits; a question pulls in only the
+  few tasks it is about. Only the sections a question needs are sent to the AI, and the
   contract (`prompts/add-self-topic.md`) forbids inventing facts: when the
   profile lacks what an honest answer needs, no topic is created and the run
   ends with the list of facts to add.

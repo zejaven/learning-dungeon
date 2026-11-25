@@ -196,7 +196,7 @@ public class SelfTopicGenerator {
             return SelfTopicPrompts.picked(sections, ask.apply(SelfTopicPrompts.picker(spec, sections)));
         } catch (RuntimeException e) {
             log.warn("Profile section picker failed, sending the whole profile: {}", e.getMessage());
-            return sections;
+            return SelfTopicPrompts.withoutWorkTasks(sections);
         }
     }
 

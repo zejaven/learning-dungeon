@@ -152,6 +152,16 @@ private from GitHub only: the app shows it like any domain, the phone included.
   never pointed at the folder, which lies outside its working directory.
   Without it the endpoint answers 409 with `{"error": ...}`, which
   `startGeneration` shows as the reason.
+- A fourth, optional file, `work-tasks.md`: the candidate's real work tasks,
+  described from their commits by the Job Search App, one `### <key> — <title>`
+  section per task (refs `W1…`, most significant first). It is where the "how
+  was it done" facts the stop test demands usually are. The tasks are a page
+  each and there may be dozens, so they are never sent wholesale: the picker is
+  told to choose only the ones the question is about, `SelfTopicPrompts.picked`
+  keeps at most `MAX_WORK_TASKS`, and the "send everything" fallback of an
+  unreadable picker answer means the profile WITHOUT them
+  (`withoutWorkTasks`). Do not add W sections to that fallback — it is a few
+  hundred kilobytes. `WorkTaskSectionsTest` pins all three.
 - Grading: a `DomainVoice` with `spoken` is graded by `api/SpokenAnswerGrading`
   instead of the knowledge rules. The reference is ONE explanation per topic,
   written around its main question, and handed over whole it turned into a

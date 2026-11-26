@@ -53,7 +53,10 @@ an employer before an interview; see The private `company` domain).
   `categoryId`/`categoryName`. Manual questions carry a `domainId` (`java`
   default, or `me`) and an optional `note`: the Job Search App puts the
   about-me questions it expects at an interview into the `me` tree with that
-  interview as the note (`POST /api/questions`, `domainId: me`), and their
+  interview as the note — followed by the written answers the candidate
+  submitted in that vacancy's application form, so the lesson shows what was
+  sent (hence `MAX_NOTE` 12000, not a one-liner's 2000) — (`POST
+  /api/questions`, `domainId: me`), and their
   topics are generated here — the gaps step is why. A `me` question is
   classified into the five `me-*` categories, its English text is kept as
   given (asked in English; the other languages only label the tree), one

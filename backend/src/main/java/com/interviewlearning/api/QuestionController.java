@@ -86,7 +86,7 @@ public class QuestionController {
         return categoryId != null && ME_CATEGORIES.contains(categoryId) ? categoryId : "me-experience";
     }
 
-    static final int MAX_NOTE = 2000;
+    static final int MAX_NOTE = 12000;
 
     @GetMapping
     public List<QuestionDto> list() {

@@ -463,6 +463,40 @@ The invariants that are easy to break:
   desktop-only (the editor in a task unit is `.desktop-only`). A topic with
   tasks therefore cannot be closed from the phone; the lesson banner says so.
 
+### Cheat sheets
+
+A topic's cheat sheet is what the learner reads in the half hour before an
+interview: `topics/<id>/cheatsheet.<lang>.md`, 150-300 words (definitions, how
+it works, numbers, traps and interview questions), so ten topics fit into half
+an hour to an hour.
+
+- Generated from the topic's MAIN explanation (`explanation.<lang>.md`, never a
+  theory version 2+) by `cheatsheet/CheatSheetGenerator`
+  (`prompts/generate-cheatsheet.md`, `AiTask.GENERATE_CHEATSHEET` on the cheap
+  model, key `cheat:<id>`, `POST /api/topics/{id}/cheatsheet/generate`). The
+  source is the only source of facts: nothing checks a sheet, and it is read
+  minutes before it is said aloud. `CheatSheetText.problems` is the single bar
+  (length cap, at least two `## ` sections, no title, Mermaid or images): a
+  failing sheet gets one repair round, then the old sheet is put back.
+  `CheatSheetContractTest` holds the committed ones to the same bar.
+- Each kept sheet starts with `<!-- cheatsheet-source: <hash> -->`, the hash of
+  the explanation it was made from (line endings ignored); the page says the
+  theory changed when it no longer matches. A sheet without a stamp is never
+  called outdated.
+- It starts by itself after a single-question topic run (`TopicGenController`,
+  not bulk: a chained run would escape the bulk usage gate) and has its own bulk
+  kind `cheats`. A `me` or `company` topic gets none generated:
+  `CheatSheetRepository` cuts its short answer and key facts out of the
+  explanation (by heading, then by position, since headings are localized).
+  A topic with a lesson but no sheet shows its atoms' summaries meanwhile.
+- `GET /api/topics/{id}/cheatsheet` says where the text came from (`file`,
+  `sections`, `atoms`, `none`). The UI: ⚡ in the detail panel's title
+  (`#/q/<id>/cheat`, `shell/CheatSheetPanel`), and the reading run
+  `#/cheats/...` (`screens/CheatsScreen`, `cheatsheets.ts`) from ⚡ on a tree
+  module or category, or "Go over" under the company filter (the employer's
+  company topic, then its about-me questions, then the rest). "Read" marks live
+  in localStorage per run; every sheet is in the "Download this domain" set.
+
 ## Prerequisites
 
 - JDK 21. The backend uses the JDK compiler API, so a JRE is not enough.

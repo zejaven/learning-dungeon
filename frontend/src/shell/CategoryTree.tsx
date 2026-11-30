@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildCatalog, compareEntries, type CatalogEntry } from '@app/catalog';
 import { useDomain } from '@app/engine/domainStore';
-import { navigate, routeForQuestion } from '@app/engine/router';
+import { navigate, routeForCheatList, routeForQuestion } from '@app/engine/router';
 import { useStore } from '@app/engine/store';
 import { useVacancies } from '@app/engine/vacancyStore';
 import { fmtUi, tl, ui, useLang } from '@app/i18n';
@@ -140,6 +140,13 @@ export function CategoryTree({
               🏢 {ui('companyTopicOpen', lang)}
             </button>
           )}
+          <button
+            className="link-btn"
+            title={ui('cheatReadCompanyHint', lang)}
+            onClick={() => navigate(routeForCheatList({ kind: 'company', key: company.key }))}
+          >
+            ⚡ {ui('cheatReadCompany', lang)}
+          </button>
         </div>
       )}
     </div>
@@ -166,6 +173,16 @@ export function CategoryTree({
   );
 
   const toggle = (id: string, open: boolean) => setOpened((o) => ({ ...o, [id]: !open }));
+
+  // ⚡ on a module or category: read the cheat sheets of its topics one after another.
+  const cheatAction = (groupId: string, groupEntries: CatalogEntry[]) =>
+    groupEntries.some((e) => e.topicId)
+      ? {
+          icon: '⚡',
+          title: ui('cheatReadGroup', lang),
+          onClick: () => navigate(routeForCheatList({ kind: 'group', domainId, groupId })),
+        }
+      : undefined;
 
   if (stages) {
     const shown = matches
@@ -205,6 +222,7 @@ export function CategoryTree({
                     variant="module"
                     name={tl(m.name, lang)}
                     count={m.entries.length}
+                    action={cheatAction(m.id, m.entries)}
                     open={open}
                     onToggle={() => !matches && toggle(m.id, open)}
                   >
@@ -239,6 +257,7 @@ export function CategoryTree({
             key={cat.id}
             name={tl(cat.name, lang)}
             count={entries.length}
+            action={cheatAction(cat.id, entries)}
             open={open}
             onToggle={() => !matches && toggle(cat.id, open)}
           >

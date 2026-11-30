@@ -1,6 +1,7 @@
 package com.interviewlearning.api;
 
 import com.interviewlearning.ai.AiTask;
+import com.interviewlearning.cheatsheet.CheatSheetGenerator;
 import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
@@ -28,6 +29,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Streams a selected AI coding-agent run that creates a new topic plugin from a pasted
@@ -46,10 +48,12 @@ public class TopicGenController {
     private final ModelStamp modelStamp;
     private final SelfTopicGenerator selfTopics;
     private final CompanyTopicGenerator companyTopics;
+    private final CheatSheetGenerator cheatSheets;
 
     public TopicGenController(GenerationService generation, TopicPromptBuilder prompts, RepoPaths repoPaths,
                               GitAutoCommit autoCommit, ModelStamp modelStamp, SelfTopicGenerator selfTopics,
-                              CompanyTopicGenerator companyTopics) {
+                              CompanyTopicGenerator companyTopics, CheatSheetGenerator cheatSheets) {
+        this.cheatSheets = cheatSheets;
         this.selfTopics = selfTopics;
         this.companyTopics = companyTopics;
         this.modelStamp = modelStamp;
@@ -151,9 +155,17 @@ public class TopicGenController {
                 request.categoryId(), request.difficulty(), request.style(), request.styleName(),
                 request.provider(), request.languages(), domainId, request.note()));
         NewTopicDirs dirs = NewTopicDirs.snapshot(repoPaths.topicsDir(), key, generation::runningKeys);
+        Supplier<String> commit = modelStamp.afterTopicRun(dirs, request.provider(), autoCommit.afterTopicRun(dirs));
         GenerationTask task = generation.startOrGet(key, request.provider(), prompt, AiTask.GENERATE_TOPIC,
                 dirs::deleteAdded,
-                modelStamp.afterTopicRun(dirs, request.provider(), autoCommit.afterTopicRun(dirs)));
+                () -> {
+                    // The cheat sheet comes with the theory: its run starts once the topic is committed.
+                    String committed = commit.get();
+                    String cheat = dirs.added()
+                            .map(ids -> cheatSheets.startForNewTopics(ids, request.provider(), request.languages()))
+                            .orElse(null);
+                    return committed == null ? cheat : cheat == null ? committed : committed + "\n" + cheat;
+                });
         return ResponseEntity.ok(ref(task));
     }
 

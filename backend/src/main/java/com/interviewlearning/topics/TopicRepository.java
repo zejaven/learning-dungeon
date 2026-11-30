@@ -1,5 +1,6 @@
 package com.interviewlearning.topics;
 
+import com.interviewlearning.cheatsheet.CheatSheetRepository;
 import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.lang.ContentLanguages;
 import com.interviewlearning.topics.TopicDtos.BossQuestion;
@@ -89,7 +90,8 @@ public class TopicRepository {
                                     Files.exists(p.resolve("learning-atoms.json")),
                                     str(meta, "domainId", "java"),
                                     intVal(meta, "order", 0),
-                                    Files.isDirectory(p.resolve(TASKS_DIR))
+                                    Files.isDirectory(p.resolve(TASKS_DIR)),
+                                    CheatSheetRepository.exists(p)
                             ))));
         } catch (IOException e) {
             log.warn("Failed to list topics in {}: {}", dir, e.getMessage());
@@ -157,7 +159,8 @@ public class TopicRepository {
                 str(meta, "domainId", "java"),
                 languages(meta),
                 hasTaskDirs(topicDir.resolve(TASKS_DIR)),
-                Files.isDirectory(topicDir.resolve(TASKS_DIR))
+                Files.isDirectory(topicDir.resolve(TASKS_DIR)),
+                CheatSheetRepository.exists(topicDir)
         ));
     }
 

@@ -5,7 +5,7 @@ import { tl, ui, useLang } from '@app/i18n';
 
 import type { BulkKind } from '@app/engine/api';
 
-const BULK_ICON: Record<BulkKind, string> = { theory: '📖', atoms: '✨', tasks: '💻' };
+const BULK_ICON: Record<BulkKind, string> = { theory: '📖', atoms: '✨', tasks: '💻', cheats: '⚡' };
 
 const PHASE_KEYS: Record<string, string> = {
   generating: 'bulkPhaseGenerating',

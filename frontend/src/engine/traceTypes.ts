@@ -48,6 +48,8 @@ export interface TopicSummary {
   order: number;
   /** tasks/ exists: code tasks were written or generated, or the generator decided on none. */
   tasksDecided: boolean;
+  /** A cheatsheet.<lang>.md exists (a generated or hand-written cheat sheet). */
+  hasCheatSheet: boolean;
 }
 
 /** Persisted progress for a topic, restored on load. */
@@ -214,6 +216,8 @@ export interface TopicDetail {
   hasTasks: boolean;
   /** tasks/ exists, possibly holding only the generator's "no tasks here" verdict. */
   tasksDecided: boolean;
+  /** A cheatsheet.<lang>.md exists (a generated or hand-written cheat sheet). */
+  hasCheatSheet: boolean;
 }
 
 /** Props every topic visualizer receives. */

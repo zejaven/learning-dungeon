@@ -1,6 +1,7 @@
 package com.interviewlearning.bulk;
 
 import com.interviewlearning.ai.AiTask;
+import com.interviewlearning.cheatsheet.CheatSheetGenerator;
 import com.interviewlearning.codetask.CodeTaskGenerator;
 import com.interviewlearning.bulk.BulkDtos.BulkItem;
 import com.interviewlearning.bulk.BulkDtos.ItemView;
@@ -32,6 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
@@ -84,6 +86,7 @@ public class BulkGenerationService {
     private final RepoPaths repoPaths;
     private final GitAutoCommit autoCommit;
     private final ModelStamp modelStamp;
+    private final CheatSheetGenerator cheatGenerator;
 
     public BulkGenerationService(GenerationService generation,
                                  UsageService usage,
@@ -94,7 +97,9 @@ public class BulkGenerationService {
                                  LessonGenerator lessonGenerator,
                                  RepoPaths repoPaths,
                                  GitAutoCommit autoCommit,
-                                 ModelStamp modelStamp) {
+                                 ModelStamp modelStamp,
+                                 CheatSheetGenerator cheatGenerator) {
+        this.cheatGenerator = cheatGenerator;
         this.modelStamp = modelStamp;
         this.repoPaths = repoPaths;
         this.autoCommit = autoCommit;
@@ -125,7 +130,7 @@ public class BulkGenerationService {
     }
 
     private static final class BulkRun {
-        final String kind;      // "theory" | "atoms"
+        final String kind;      // "theory" | "atoms" | "tasks" | "cheats"
         final String provider;
         final String domainId;
         /** Null in continuous mode (no deadline). */
@@ -175,8 +180,8 @@ public class BulkGenerationService {
             throw new IllegalStateException("A bulk generation run is already active.");
         }
         String kind = request.kind() == null ? "" : request.kind().trim().toLowerCase();
-        if (!"theory".equals(kind) && !"atoms".equals(kind) && !"tasks".equals(kind)) {
-            throw new IllegalArgumentException("kind must be \"theory\", \"atoms\" or \"tasks\".");
+        if (!List.of("theory", "atoms", "tasks", "cheats").contains(kind)) {
+            throw new IllegalArgumentException("kind must be \"theory\", \"atoms\", \"tasks\" or \"cheats\".");
         }
         String provider = request.provider() == null ? "" : request.provider().trim().toLowerCase();
         if (!"claude".equals(provider)) {
@@ -320,6 +325,9 @@ public class BulkGenerationService {
             if ("tasks".equals(run.kind)) {
                 return topics.getTopic(item.spec.id()).map(TopicDetail::tasksDecided).orElse(false);
             }
+            if ("cheats".equals(run.kind)) {
+                return topics.getTopic(item.spec.id()).map(TopicDetail::hasCheatSheet).orElse(false);
+            }
             String catalogId = item.spec.catalogId() == null ? item.spec.id() : item.spec.catalogId();
             return topics.listTopics().stream().anyMatch(t -> catalogId.equals(t.catalogId()));
         } catch (RuntimeException e) {
@@ -411,9 +419,17 @@ public class BulkGenerationService {
                 }
                 return taskGenerator.start(topic, run.provider, "");
             }
+            if ("cheats".equals(run.kind)) {
+                String refusal = cheatGenerator.refusal(topic);
+                if (refusal != null) {
+                    log.warn("Bulk cheats item {}: {}", topic.id(), refusal);
+                    return null;
+                }
+                return cheatGenerator.start(topic, run.provider, "", run.languages);
+            }
             return lessonGenerator.start(topic.id(), run.provider,
                     atomsPrompts.buildFull(topic, run.provider, 1, run.languages));
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             log.warn("Bulk item {} could not start: {}", item.spec.id(), e.getMessage());
             return null;
         }

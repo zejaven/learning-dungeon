@@ -10,6 +10,7 @@ import { useGeneration } from '@app/engine/generationStore';
 import { useReview, useReviewBadge } from '@app/engine/reviewStore';
 import {
   navigate,
+  routeForCheat,
   routeForPractice,
   routeForQuestion,
   routeForReview,
@@ -35,6 +36,7 @@ import { BossFightDialog } from '@app/shell/BossFightDialog';
 import { BulkGenBar } from '@app/shell/BulkGenBar';
 import { BulkGenDialog, type BulkGroup } from '@app/shell/BulkGenDialog';
 import { CategoryTree } from '@app/shell/CategoryTree';
+import { CheatSheetPanel } from '@app/shell/CheatSheetPanel';
 import { Celebration } from '@app/shell/Celebration';
 import { GenerationView } from '@app/shell/GenerationView';
 import { LangSwitcher } from '@app/shell/LangSwitcher';
@@ -133,7 +135,10 @@ export function HomeScreen() {
     // Tasks sit in a lesson chain, so they follow lessons; Java topics only.
     const tasks =
       domainId === 'java' ? withTopic.filter(({ topic }) => topic.hasAtoms && !topic.tasksDecided) : [];
-    return { theory, atoms, tasks };
+    // A private topic's sheet is cut out of the topic itself, never generated.
+    const cheats =
+      domainId === 'me' || domainId === 'company' ? [] : withTopic.filter(({ topic }) => !topic.hasCheatSheet);
+    return { theory, atoms, tasks, cheats };
   }, [topics, manualQuestions, domainId]);
 
   // The modules (or categories) holding something to generate, in tree order,
@@ -213,7 +218,8 @@ export function HomeScreen() {
   const atomsKey = topic ? `atoms:${topic.id}` : '';
   const atomsTask = useGeneration((s) => (atomsKey ? s.tasks[atomsKey] : undefined));
   const lessonReady = !!(theoryReady && topic!.hasAtoms);
-  const showLesson = lessonReady && route.sub !== 'theory';
+  const showCheat = !!theoryReady && route.sub === 'cheat';
+  const showLesson = lessonReady && route.sub !== 'theory' && !showCheat;
   const selectTopic = useStore((s) => s.selectTopic);
 
   // When a lesson generation finishes, re-fetch the topic so hasAtoms flips
@@ -422,6 +428,16 @@ export function HomeScreen() {
                   💻
                 </button>
               )}
+              {selectedProvider === 'claude' && bulkMissing.cheats.length > 0 && (
+                <button
+                  className="tree-add-btn desktop-only"
+                  title={`${ui('bulkDialogTitleCheats', lang)} (${bulkMissing.cheats.length})`}
+                  disabled={bulkActive}
+                  onClick={() => setBulkKind('cheats')}
+                >
+                  ⚡
+                </button>
+              )}
               {domainId === 'java' && (
                 <button
                   className="tree-add-btn"
@@ -453,6 +469,15 @@ export function HomeScreen() {
                 ? tl(moduleOfEntry(entry!) ?? topic!.category, lang)
                 : ui(showMap ? 'mapTitle' : 'theory', lang)}
             </span>
+            {theoryReady && (
+              <button
+                className={`cheat-toggle-btn${showCheat ? ' active' : ''}`}
+                title={ui(showCheat ? 'cheatClose' : 'cheatOpen', lang)}
+                onClick={() => navigate(showCheat ? routeForQuestion(entry!.id) : routeForCheat(entry!.id))}
+              >
+                ⚡ {ui('cheatShort', lang)}
+              </button>
+            )}
             {theoryReady && (
               <button
                 className="theory-ask-btn"
@@ -503,7 +528,9 @@ export function HomeScreen() {
 
             {theoryReady && showLesson && <LessonPanel />}
 
-            {theoryReady && !showLesson && (
+            {showCheat && <CheatSheetPanel topic={topic!} />}
+
+            {theoryReady && !showLesson && !showCheat && (
               <div className="home-theory">
                 <div className="home-theory-actions">
                   {topic!.domainId === 'me' && (

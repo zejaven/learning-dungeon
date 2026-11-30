@@ -8,6 +8,7 @@ const BULK_TITLE: Record<BulkKind, string> = {
   theory: 'bulkDialogTitleTheory',
   atoms: 'bulkDialogTitleAtoms',
   tasks: 'bulkDialogTitleTasks',
+  cheats: 'bulkDialogTitleCheats',
 };
 
 /** A module (or, without a roadmap, a category) that has items to generate. */

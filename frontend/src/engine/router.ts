@@ -12,19 +12,27 @@ import { useEffect, useState } from 'react';
  *   #/q/<id>            home, question <id> selected (lesson when one exists, else theory)
  *   #/q/<id>/theory     home, question <id> selected, reference theory forced open
  *   #/q/<id>/practice   workspace (practice) for that question's topic
+ *   #/q/<id>/cheat      home, question <id> selected, its cheat sheet open
  *   #/review            global review over answered practice exercises
+ *   #/cheats/company/<companyKey>         the cheat sheets of what one employer's vacancies picked
+ *   #/cheats/group/<domainId>/<groupId>   the cheat sheets of one roadmap module or category
  *
  * <id> is a catalog entry id (e.g. `java-collections-7`) or a topic id
  * (e.g. `inbox-pattern`); resolution to a catalog entry happens in catalog.ts.
  */
 
-export type View = 'home' | 'workspace' | 'review';
+export type View = 'home' | 'workspace' | 'review' | 'cheats';
+
+/** The topics a cheat-sheet reading run covers. */
+export type CheatList =
+  | { kind: 'company'; key: string }
+  | { kind: 'group'; domainId: string; groupId: string };
 
 export interface Route {
   view: View;
   id: string | null;
-  /** 'theory' forces the reference explanation over the micro-actions lesson. */
-  sub: 'theory' | null;
+  /** 'theory' forces the reference explanation over the micro-actions lesson; 'cheat' opens the cheat sheet. */
+  sub: 'theory' | 'cheat' | null;
   /** A roadmap route (`#/`, `#/roadmap/...`); on a phone it shows the map rather than the tree. */
   map: boolean;
   /**
@@ -32,11 +40,21 @@ export interface Route {
    * from `id`, and a module is not a question.
    */
   moduleId: string | null;
+  /** `view: 'cheats'` only: which topics to read. */
+  cheats: CheatList | null;
 }
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#/, '').split('/').filter(Boolean); // ['q','<id>','practice']
-  const none = { id: null, sub: null, map: false, moduleId: null };
+  const none = { id: null, sub: null, map: false, moduleId: null, cheats: null };
+  const dec = (s: string) => decodeURIComponent(s);
+  if (parts[0] === 'cheats') {
+    if (parts[1] === 'company' && parts[2]) return { ...none, view: 'cheats', cheats: { kind: 'company', key: dec(parts[2]) } };
+    if (parts[1] === 'group' && parts[2] && parts[3]) {
+      return { ...none, view: 'cheats', cheats: { kind: 'group', domainId: dec(parts[2]), groupId: dec(parts[3]) } };
+    }
+    return { ...none, view: 'home', map: true };
+  }
   if (parts[0] === 'review') {
     return { ...none, view: 'review' };
   }
@@ -49,7 +67,8 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'q' && parts[1]) {
     const id = decodeURIComponent(parts[1]);
     if (parts[2] === 'practice') return { ...none, view: 'workspace', id };
-    return { ...none, view: 'home', id, sub: parts[2] === 'theory' ? 'theory' : null };
+    const sub = parts[2] === 'theory' || parts[2] === 'cheat' ? parts[2] : null;
+    return { ...none, view: 'home', id, sub };
   }
   return { ...none, view: 'home', map: true };
 }
@@ -64,6 +83,16 @@ export function routeForTheory(id: string): string {
 
 export function routeForPractice(id: string): string {
   return `/q/${encodeURIComponent(id)}/practice`;
+}
+
+export function routeForCheat(id: string): string {
+  return `/q/${encodeURIComponent(id)}/cheat`;
+}
+
+export function routeForCheatList(list: CheatList): string {
+  return list.kind === 'company'
+    ? `/cheats/company/${encodeURIComponent(list.key)}`
+    : `/cheats/group/${encodeURIComponent(list.domainId)}/${encodeURIComponent(list.groupId)}`;
 }
 
 export function routeForReview(): string {

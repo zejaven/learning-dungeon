@@ -10,6 +10,7 @@ import { useStyle } from './engine/styleStore';
 import { useSystem } from './engine/systemStore';
 import { useUsage } from './engine/usageStore';
 import { useVacancies } from './engine/vacancyStore';
+import { CheatsScreen } from './screens/CheatsScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { WorkspaceScreen } from './screens/WorkspaceScreen';
@@ -85,6 +86,8 @@ export function App() {
   const screen =
     route.view === 'workspace' ? (
       <WorkspaceScreen />
+    ) : route.view === 'cheats' && route.cheats ? (
+      <CheatsScreen list={route.cheats} />
     ) : route.view === 'review' ? (
       <ReviewScreen />
     ) : (

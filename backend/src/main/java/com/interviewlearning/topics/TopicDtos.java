@@ -126,7 +126,9 @@ public final class TopicDtos {
             /** Position within the catalog (e.g. lecture number); 0 = unordered. */
             int order,
             /** tasks/ exists: tasks were written or generated, or the generator decided on none. */
-            boolean tasksDecided
+            boolean tasksDecided,
+            /** A cheatsheet.<lang>.md exists (a generated or hand-written cheat sheet). */
+            boolean hasCheatSheet
     ) {
     }
 
@@ -205,7 +207,9 @@ public final class TopicDtos {
             /** Whether the topic has at least one code task under tasks/. */
             boolean hasTasks,
             /** tasks/ exists, possibly holding only the generator's .none verdict. */
-            boolean tasksDecided
+            boolean tasksDecided,
+            /** A cheatsheet.<lang>.md exists (a generated or hand-written cheat sheet). */
+            boolean hasCheatSheet
     ) {
     }
 }

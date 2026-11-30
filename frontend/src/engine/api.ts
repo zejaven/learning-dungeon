@@ -657,9 +657,47 @@ export async function startAtomsGeneration(
   return res.json();
 }
 
+// --- Cheat sheets ------------------------------------------------------------
+
+/**
+ * A topic's cheat sheet. `file`: generated (or hand-written); `sections`: a private
+ * topic's short answer and key facts; `atoms`: the lesson's summaries until one is
+ * generated; `none`. `stale`: languages whose explanation changed since the sheet.
+ */
+export interface CheatSheet {
+  source: 'file' | 'sections' | 'atoms' | 'none';
+  texts: Record<string, string>;
+  stale: string[];
+}
+
+export async function fetchCheatSheet(topicId: string): Promise<CheatSheet> {
+  const res = await fetch(`/api/topics/${encodeURIComponent(topicId)}/cheatsheet`);
+  if (!res.ok) throw new Error(`Failed to load the cheat sheet (${res.status})`);
+  return res.json();
+}
+
+/** Starts (or reuses) the cheat sheet generation (key `cheat:<id>`). */
+export async function startCheatSheetGeneration(
+  topicId: string,
+  provider: string,
+  comment = '',
+  languages?: string[],
+): Promise<GenTaskRef> {
+  const res = await fetch(`/api/topics/${encodeURIComponent(topicId)}/cheatsheet/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider, comment, languages }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? `Cheat sheet generation failed to start (${res.status})`);
+  }
+  return res.json();
+}
+
 // --- Bulk generation (backend-side loop over missing theory/lessons) --------
 
-export type BulkKind = 'theory' | 'atoms' | 'tasks';
+export type BulkKind = 'theory' | 'atoms' | 'tasks' | 'cheats';
 export type BulkItemStatus = 'pending' | 'running' | 'done' | 'error' | 'skipped';
 
 /** One unit of work; theory items carry the same fields startGeneration takes. */

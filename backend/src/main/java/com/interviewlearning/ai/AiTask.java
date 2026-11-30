@@ -8,7 +8,9 @@ public enum AiTask {
     GENERATE_TOPIC(true, true),
     REGENERATE_VERSION(true, true),
     GENERATE_ATOMS(true, true),
-    GENERATE_TASKS(true, true);
+    GENERATE_TASKS(true, true),
+    /** A topic's cheat sheet: a summary of a finished explanation, so the cheaper model. */
+    GENERATE_CHEATSHEET(true, false);
 
     private final boolean writesFiles;
     private final boolean needsStrongModel;

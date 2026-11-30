@@ -118,7 +118,8 @@ export function domainApiUrls(
   const urls = ['/api/topics', '/api/questions', '/api/vacancies', '/api/review/list', '/api/review/topics'];
   for (const t of topics) {
     const id = encodeURIComponent(t.id);
-    urls.push(`/api/topics/${id}`, `/api/topics/${id}/versions`, `/api/progress/${id}`);
+    // The cheat sheet of every topic: it is what gets read on the way to an interview.
+    urls.push(`/api/topics/${id}`, `/api/topics/${id}/versions`, `/api/progress/${id}`, `/api/topics/${id}/cheatsheet`);
     if (t.hasAtoms) urls.push(`/api/topics/${id}/atoms`, `/api/lesson/${id}/state`);
   }
   return urls;

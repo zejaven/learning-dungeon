@@ -162,6 +162,29 @@ public class DbInitializer {
         jdbc.execute("ALTER TABLE manual_question ADD COLUMN IF NOT EXISTS domain_id TEXT NOT NULL DEFAULT 'java'");
         jdbc.execute("ALTER TABLE manual_question ADD COLUMN IF NOT EXISTS note TEXT");
 
+        // The vacancies the Job Search App prepares for, and the questions it picked for each
+        // (`vacancies/VacancyRepository`): the tree's company filter. Replaced as a whole on every sync.
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS vacancy (
+                    id         TEXT        PRIMARY KEY,
+                    company    TEXT        NOT NULL,
+                    title      TEXT,
+                    active     BOOLEAN     NOT NULL,
+                    position   INT         NOT NULL,
+                    synced_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS vacancy_question (
+                    vacancy_id TEXT NOT NULL REFERENCES vacancy(id) ON DELETE CASCADE,
+                    ref        TEXT NOT NULL,
+                    position   INT  NOT NULL,
+                    reason     TEXT,
+                    note       TEXT,
+                    PRIMARY KEY (vacancy_id, ref)
+                )
+                """);
+
         // Regenerated theory versions: version 1 is the on-disk explanation;
         // versions 2+ are stored here, each tagged with the style used.
         jdbc.execute("""

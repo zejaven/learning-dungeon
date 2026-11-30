@@ -18,6 +18,9 @@ import {
 } from '@app/engine/router';
 import { useStore } from '@app/engine/store';
 import { useStyle } from '@app/engine/styleStore';
+import { useVacancies } from '@app/engine/vacancyStore';
+import { linksOf, shownVacancies, vacancyNote } from '@app/vacancies';
+import { VacancyLinks } from '@app/shell/VacancyLinks';
 import { langsOf, tl, tlStrict, ui, useLang } from '@app/i18n';
 import { LANG_CODES, langChip, langName } from '@app/languages';
 import { entriesInTreeOrder, hasRoadmap, moduleIdOfEntry, moduleOfEntry } from '@app/roadmap';
@@ -278,9 +281,18 @@ export function HomeScreen() {
     });
   }
 
+  // A question that came with context (from the Job Search App) starts with it as the note:
+  // what its vacancies sent (the filtered company's alone), else what it was added with.
+  const vacancies = useVacancies((s) => s.vacancies);
+  const showInactive = useVacancies((s) => s.showInactive);
+  const companyKey = useVacancies((s) => s.companyKey);
+  const startNote = entry
+    ? vacancyNote(linksOf(entry, shownVacancies(vacancies, showInactive)), companyKey, entry.note)
+    : '';
   useEffect(() => {
-    // A question that came with context (from the Job Search App) starts with it as the note.
-    setTopicNote(entry?.note ?? '');
+    setTopicNote(startNote);
+  }, [entry?.id, startNote]);
+  useEffect(() => {
     setVersionNote('');
     setLessonNote('');
   }, [entry?.id]);
@@ -460,6 +472,7 @@ export function HomeScreen() {
           )}
           <div className="panel-body" ref={contentRef} hidden={showMap}>
             {topicsError && <div className="output error">{topicsError}</div>}
+            {entry && <VacancyLinks entry={entry} />}
             {!entry && !showMap && <p className="home-hint">{ui('selectQuestion', lang)}</p>}
 
             {entry && !entry.topicId && (

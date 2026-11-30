@@ -98,17 +98,26 @@ public class CompanyTopicGenerator {
             return Optional.of("The company brief is missing or too short (send it as the note): a company "
                     + "topic is written only from a brief, never from the AI's own knowledge.");
         }
+        return topicOf(company, topics.listTopics()).map(id -> "A topic about " + company + " already exists ("
+                + id + "). Delete it first to generate it again from a new brief.");
+    }
+
+    /**
+     * The {@code company} topic about this employer among {@code all}, by {@link #companyKey}:
+     * the AI titles the topic itself ("Acme Inc." for "Acme"), and its id is a slug of the name.
+     */
+    public static Optional<String> topicOf(String company, List<TopicSummary> all) {
         String wanted = companyKey(company);
-        for (TopicSummary t : topics.listTopics()) {
+        if (wanted.isEmpty()) {
+            return Optional.empty();
+        }
+        for (TopicSummary t : all) {
             if (!PrivateDomains.COMPANY.equals(t.domainId())) {
                 continue;
             }
-            // The AI titles the topic itself ("Acme Inc." for "Acme"), and its id is a slug of the name.
-            boolean same = companyKey(t.title().label(ContentLanguages.defaultLanguage())).equals(wanted)
-                    || companyKey(t.id().substring(Math.min(ID_PREFIX.length(), t.id().length()))).equals(wanted);
-            if (!wanted.isEmpty() && same) {
-                return Optional.of("A topic about " + company + " already exists (" + t.id()
-                        + "). Delete it first to generate it again from a new brief.");
+            if (companyKey(t.title().label(ContentLanguages.defaultLanguage())).equals(wanted)
+                    || companyKey(t.id().substring(Math.min(ID_PREFIX.length(), t.id().length()))).equals(wanted)) {
+                return Optional.of(t.id());
             }
         }
         return Optional.empty();
@@ -312,7 +321,7 @@ public class CompanyTopicGenerator {
      * forms dropped. "Acme Inc.", "ACME" and the id slug "acme" give the same key,
      * so the same employer is not written twice under two spellings.
      */
-    static String companyKey(String name) {
+    public static String companyKey(String name) {
         String plain = text(name).toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
         if (plain.isEmpty()) {
             return "";

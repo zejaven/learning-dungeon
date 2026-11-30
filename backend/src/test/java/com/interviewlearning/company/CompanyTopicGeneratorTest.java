@@ -225,6 +225,10 @@ class CompanyTopicGeneratorTest {
         assertTrue(generator.refusal(spec("GLOBEX, Inc.", BRIEF)).isPresent());
         assertTrue(generator.refusal(spec("Initech Ltd", BRIEF)).orElseThrow().contains("company-initech"));
         assertFalse(generator.refusal(spec("Globex Payments", BRIEF)).isPresent());
+        // The same lookup links a vacancy of the company filter to its company topic.
+        var all = new TopicRepository(new RepoPaths(repo.toString())).listTopics();
+        assertEquals("company-globex-corp", CompanyTopicGenerator.topicOf("Globex, Inc.", all).orElseThrow());
+        assertTrue(CompanyTopicGenerator.topicOf("Umbrella", all).isEmpty());
 
         assertEquals("acme", CompanyTopicGenerator.companyKey("The ACME Co."));
         assertEquals("thecompany", CompanyTopicGenerator.companyKey("The Company"));

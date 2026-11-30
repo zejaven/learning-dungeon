@@ -104,6 +104,25 @@ public repository.
   a second order (here, in `me` and in the gaps step) is refused with 409 too,
   instead of silently joining the run of another question and dropping its
   note and answers; order again once `/generate/active` no longer lists it.
+- The **company filter** of the question tree (`shell/CategoryTree`, any
+  domain) shows only the questions the Job Search App's picker chose for one
+  employer. That app owns the data and sends ALL its vacancies on every sync,
+  `PUT /api/vacancies` (`vacancies/VacancySnapshot.clean`, the only check;
+  `VacancyRepository.replaceAll`), after a pick and every ten minutes: id,
+  company, title, `active` (false once hired/declined/rejected/closed) and the
+  picked `ref`s (a topic id or `manual-N`; an entry matches by either, so a
+  question that got its topic since still matches) with the picker's `reason`
+  and, for an about-me question, that vacancy's `note`. Kept in PostgreSQL
+  only, never in a topic file: which companies the user interviews with must
+  not reach `topics/`. `GET /api/vacancies` adds `companyKey` (two spellings
+  of one employer filter together) and `companyTopicId` (`CompanyTopicGenerator.topicOf`).
+  "Not current" (persisted, `engine/vacancyStore`) also offers the companies
+  whose vacancies are over, greyed, and greys the questions picked only for
+  them; off, those vacancies count for nothing. A question's card lists its
+  vacancies and reasons (`shell/VacancyLinks`), and an about-me question's
+  generation note starts from its vacancies' notes (`vacancies.ts
+  vacancyNote`, the filtered company's alone) — the question keeps one note
+  per text, so a second vacancy's note lives only there.
 - `GET /api/topics/generate/private-domains` lists the private domains this
   build generates. A caller must check it before ordering: a build that does
   not know `company` would treat it as an ordinary new domain and write the

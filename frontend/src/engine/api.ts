@@ -81,6 +81,39 @@ export async function fetchQuestions(): Promise<ManualQuestion[]> {
   }
 }
 
+/** A question the Job Search App's picker chose for a vacancy. */
+export interface VacancyItem {
+  /** A topic id or a catalogue entry id (`manual-N`). */
+  ref: string;
+  /** Why it was picked for this vacancy (model-written: shown as plain text). */
+  reason: string | null;
+  /** For an about-me question: this interview's context and what was sent to it. */
+  note: string | null;
+}
+
+/** A vacancy the Job Search App prepares for (synced by that app, read-only here). */
+export interface Vacancy {
+  id: string;
+  company: string;
+  /** Two spellings of one employer share it, so they filter together. */
+  companyKey: string;
+  title: string | null;
+  /** False once it is hired, declined, rejected or closed. */
+  active: boolean;
+  companyTopicId: string | null;
+  items: VacancyItem[];
+}
+
+/** The vacancies behind the tree's company filter; none when the backend has no database. */
+export async function fetchVacancies(): Promise<Vacancy[]> {
+  try {
+    const res = await fetch('/api/vacancies');
+    return res.ok ? res.json() : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Adds a question; the AI classifies its category/difficulty and translates it. */
 export async function addQuestion(text: string, provider: string): Promise<ManualQuestion> {
   const res = await fetch('/api/questions', {

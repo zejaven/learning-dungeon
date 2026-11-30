@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildCatalog, compareEntries, type CatalogEntry } from '@app/catalog';
 import { useDomain } from '@app/engine/domainStore';
+import { navigate, routeForQuestion } from '@app/engine/router';
 import { useStore } from '@app/engine/store';
-import { tl, ui, useLang } from '@app/i18n';
+import { useVacancies } from '@app/engine/vacancyStore';
+import { fmtUi, tl, ui, useLang } from '@app/i18n';
+import { companiesOf, companyHas } from '@app/vacancies';
 import { groupByRoadmap } from '@app/roadmap';
 import { TreeEntries } from '@app/shell/TreeEntries';
 import { TreeGroup } from '@app/shell/TreeGroup';
@@ -43,7 +46,21 @@ export function CategoryTree({
   const stages = groupByRoadmap(catalog, domainId);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
-  const matches = entryMatcher(query, topics);
+  const searchMatches = entryMatcher(query, topics);
+
+  // The company filter: only companies that picked a question of this domain are offered,
+  // and a remembered one that is not offered here leaves the tree whole.
+  const vacancies = useVacancies((s) => s.vacancies);
+  const companyKey = useVacancies((s) => s.companyKey);
+  const showInactive = useVacancies((s) => s.showInactive);
+  const entries = catalog.flatMap((c) => c.entries);
+  const inDomain = companiesOf(vacancies).filter((c) => entries.some((e) => companyHas(c, e)));
+  const offered = showInactive ? inDomain : inDomain.filter((c) => c.active);
+  const company = offered.find((c) => c.key === companyKey) ?? null;
+  const matches =
+    company || searchMatches
+      ? (e: CatalogEntry) => (!company || companyHas(company, e)) && (!searchMatches || searchMatches(e))
+      : null;
 
   const selectedStage = stages?.find((s) => s.modules.some((m) => m.entries.some((e) => e.id === selectedId)));
   const selectedModule = selectedStage?.modules.find((m) => m.entries.some((e) => e.id === selectedId));
@@ -78,6 +95,55 @@ export function CategoryTree({
 
   // Until topics arrive every roadmap entry would look unplaced.
   if (stages && topics.length === 0) return <div className="tree" />;
+
+  const picked = company ? entries.filter((e) => companyHas(company, e)) : [];
+  const done = new Set(topics.filter((t) => t.completed).map((t) => t.id));
+  const companyFilter = inDomain.length > 0 && (
+    <div className="tree-company">
+      <div className="tree-company-row">
+        <select
+          className={company && !company.active ? 'stale' : undefined}
+          value={company?.key ?? ''}
+          title={ui('companyFilterLabel', lang)}
+          aria-label={ui('companyFilterLabel', lang)}
+          onChange={(ev) => useVacancies.getState().setCompany(ev.target.value || null)}
+        >
+          <option value="">{ui('companyFilterAll', lang)}</option>
+          {offered.map((c) => (
+            <option key={c.key} value={c.key} className={c.active ? undefined : 'stale'}>
+              {c.name}
+              {c.active ? '' : ` (${ui('vacancyNotCurrent', lang)})`}
+            </option>
+          ))}
+        </select>
+        <label className="tree-company-inactive" title={ui('companyFilterInactiveHint', lang)}>
+          <input
+            type="checkbox"
+            checked={showInactive}
+            onChange={(ev) => useVacancies.getState().setShowInactive(ev.target.checked)}
+          />
+          {ui('companyFilterInactive', lang)}
+        </label>
+      </div>
+      {company && (
+        <div className="tree-company-info">
+          <span>
+            {fmtUi(
+              'companyFilterProgress',
+              lang,
+              picked.filter((e) => e.topicId && done.has(e.topicId)).length,
+              picked.length,
+            )}
+          </span>
+          {company.topicId && (
+            <button className="link-btn" onClick={() => navigate(routeForQuestion(company.topicId!))}>
+              🏢 {ui('companyTopicOpen', lang)}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   const searchBox = (
     <div className="tree-search">
@@ -114,6 +180,7 @@ export function CategoryTree({
       : stages;
     return (
       <div className="tree" ref={treeRef}>
+        {companyFilter}
         {searchBox}
         {shown.length === 0 && nothingFound}
         {shown.map((stage) => {
@@ -161,6 +228,7 @@ export function CategoryTree({
     .filter((cat) => !matches || cat.entries.length > 0);
   return (
     <div className="tree">
+      {companyFilter}
       {searchBox}
       {shownCategories.length === 0 && matches && nothingFound}
       {shownCategories.map((cat) => {

@@ -9,6 +9,7 @@ import { useStore } from './engine/store';
 import { useStyle } from './engine/styleStore';
 import { useSystem } from './engine/systemStore';
 import { useUsage } from './engine/usageStore';
+import { useVacancies } from './engine/vacancyStore';
 import { HomeScreen } from './screens/HomeScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { WorkspaceScreen } from './screens/WorkspaceScreen';
@@ -35,6 +36,15 @@ export function App() {
     loadTopics();
     // Hand-added catalog questions.
     loadQuestions();
+    // The vacancies behind the company filter. The Job Search App syncs them (and adds
+    // questions) while this tab sits in the background, so both are read again on return.
+    void useVacancies.getState().load();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      void useVacancies.getState().load();
+      void loadQuestions();
+    };
+    document.addEventListener('visibilitychange', refresh);
     // Reattach to any generation still running from before a reload.
     refreshActiveGenerations();
     // Resume showing a bulk-generation run that survived the reload (backend-side).
@@ -47,6 +57,7 @@ export function App() {
     loadStyles();
     // Detect available AI CLIs and choose a provider before AI actions run.
     loadAiProviders().then(() => useUsage.getState().refresh());
+    return () => document.removeEventListener('visibilitychange', refresh);
   }, [loadTopics, loadQuestions, refreshActiveGenerations, startUsagePolling, startSystemPolling, loadStyles, loadAiProviders]);
 
   // Load the topic referenced by the URL once topics are known (also after a

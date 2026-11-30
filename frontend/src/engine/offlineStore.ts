@@ -115,7 +115,7 @@ export function assetUrls(topicId: string, explanation: unknown): string[] {
 export function domainApiUrls(
   topics: { id: string; hasAtoms: boolean }[],
 ): string[] {
-  const urls = ['/api/topics', '/api/questions', '/api/review/list', '/api/review/topics'];
+  const urls = ['/api/topics', '/api/questions', '/api/vacancies', '/api/review/list', '/api/review/topics'];
   for (const t of topics) {
     const id = encodeURIComponent(t.id);
     urls.push(`/api/topics/${id}`, `/api/topics/${id}/versions`, `/api/progress/${id}`);

@@ -1,0 +1,82 @@
+package com.interviewlearning.api;
+
+import com.interviewlearning.company.CompanyTopicGenerator;
+import com.interviewlearning.topics.TopicDtos.TopicSummary;
+import com.interviewlearning.topics.TopicRepository;
+import com.interviewlearning.vacancies.VacancyRepository;
+import com.interviewlearning.vacancies.VacancySnapshot;
+import com.interviewlearning.vacancies.VacancySnapshot.Item;
+import com.interviewlearning.vacancies.VacancySnapshot.Vacancy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The vacancies the Job Search App prepares for, behind the question tree's company filter.
+ * That app owns them: it sends ALL of them on every sync ({@code PUT}), and the tree reads
+ * them back ({@code GET}). They live in PostgreSQL only — which companies the user interviews
+ * with must not reach a topic file, and so the public repository.
+ */
+@RestController
+@RequestMapping("/api/vacancies")
+public class VacancyController {
+
+    private static final Logger log = LoggerFactory.getLogger(VacancyController.class);
+
+    private final VacancyRepository vacancies;
+    private final TopicRepository topics;
+
+    public VacancyController(VacancyRepository vacancies, TopicRepository topics) {
+        this.vacancies = vacancies;
+        this.topics = topics;
+    }
+
+    public record SyncRequest(List<Vacancy> vacancies) {
+    }
+
+    /**
+     * @param companyKey     the company as a comparison key: two spellings of one employer filter together
+     * @param companyTopicId its topic in the {@code company} domain, when there is one
+     */
+    public record VacancyDto(String id, String company, String companyKey, String title, boolean active,
+                             String companyTopicId, List<Item> items) {
+    }
+
+    /** Replaces every stored vacancy with the ones sent; an empty list clears them. */
+    @PutMapping
+    public ResponseEntity<?> sync(@RequestBody SyncRequest request) {
+        List<Vacancy> clean;
+        try {
+            clean = VacancySnapshot.clean(request == null ? null : request.vacancies());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+        vacancies.replaceAll(clean);
+        log.info("Vacancies synced: {}", clean.size());
+        return ResponseEntity.ok(Map.of("vacancies", clean.size()));
+    }
+
+    @GetMapping
+    public List<VacancyDto> list() {
+        List<Vacancy> stored;
+        try {
+            stored = vacancies.list();
+        } catch (RuntimeException e) {
+            // Without a database the tree simply has no filter.
+            log.warn("Could not list vacancies: {}", e.getMessage());
+            return List.of();
+        }
+        List<TopicSummary> all = topics.listTopics();
+        return stored.stream().map(v -> new VacancyDto(v.id(), v.company(),
+                CompanyTopicGenerator.companyKey(v.company()), v.title(), Boolean.TRUE.equals(v.active()),
+                CompanyTopicGenerator.topicOf(v.company(), all).orElse(null), v.items())).toList();
+    }
+}

@@ -219,6 +219,13 @@ private from GitHub only: the app shows it like any domain, the phone included.
   (`PrivateDomains.mayBelongTo`: no dot-folder, nothing named for another
   private domain). Without it one run discarded the other's topic as "one too
   many" — or `.rebuild`, with the topic set aside in it.
+- Each gaps check is stored in `topics-private/.gaps.json` (`me/SelfGapsCache`,
+  per question + note + rebuilt topic + UI language), so closing the dialog
+  without generating does not cost the two runs again: the next open shows the
+  stored questions, minus those answered since. It remembers a hash of the
+  profile it read; once the profile changes the questions are still shown, but
+  marked stale, and "Check again" (`refresh: true`) runs a new check. An
+  unreadable check is never stored.
 - The answers file is never overwritten when it cannot be read: `save` sets
   it aside as `.answers.json.unreadable-<millis>` first. The gaps dialog sends
   `proceed` only when the gaps were actually found; after a failed check the

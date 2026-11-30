@@ -59,9 +59,13 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
     if (closeOnStart) onClose();
   }
 
-  useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
+  // A check of the same question is stored on the server and comes back without an AI run;
+  // `stored` says from when, and whether the profile has changed since.
+  const [stored, setStored] = useState<{ at: string; stale: boolean } | null>(null);
+
+  function check(refresh: boolean) {
+    setError('');
+    setGaps(null);
     fetchSelfGaps({
       question: body.question,
       note: body.note,
@@ -69,8 +73,10 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
       languages: genLanguages(),
       uiLanguage: lang,
       replaceTopicId: body.replaceTopicId,
+      refresh,
     })
       .then((res) => {
+        setStored(res.checkedAt ? { at: res.checkedAt, stale: res.stale } : null);
         if (!res.readable) {
           setError(ui('selfGapsUnreadable', lang));
           setGaps([]);
@@ -78,17 +84,29 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
         }
         setRefs(res.refs);
         setChecked(true);
-        if (res.gaps.length === 0) {
+        if (res.gaps.length === 0 && !res.stale) {
           run([], res.refs, true); // nothing to ask
           return;
         }
-        setDrafts(res.gaps.map(() => ({ answer: '', approximate: false, unknown: false })));
+        // What was typed before a fresh check stays with the questions that came back.
+        setDrafts((prev) =>
+          res.gaps.map((g) => {
+            const i = (gaps ?? []).findIndex((old) => old.question === g.question);
+            return i >= 0 && prev[i] ? prev[i] : { answer: '', approximate: false, unknown: false };
+          }),
+        );
         setGaps(res.gaps);
       })
       .catch((e: Error) => {
         setError(e.message);
         setGaps([]);
       });
+  }
+
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    check(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -130,6 +148,17 @@ export function SelfGapsDialog({ taskKey, body, title, closeOnStart, onDone, onC
           ) : (
             <>
               {error && <div className="output error">{error}</div>}
+              {stored && (
+                <div className={`self-gaps-stored${stored.stale ? ' stale' : ''}`}>
+                  <span>
+                    {ui(stored.stale ? 'selfGapsStale' : 'selfGapsStored', lang).replace('{date}', stored.at)}
+                  </span>
+                  <button type="button" onClick={() => check(true)}>
+                    {ui('selfGapsRecheck', lang)}
+                  </button>
+                </div>
+              )}
+              {gaps!.length === 0 && stored && !error && <p className="home-hint">{ui('selfGapsNone', lang)}</p>}
               {gaps!.length > 0 && <p className="self-gaps-intro">{ui('selfGapsIntro', lang)}</p>}
               {gaps!.map((g, i) => (
                 <div key={i} className="self-gap">

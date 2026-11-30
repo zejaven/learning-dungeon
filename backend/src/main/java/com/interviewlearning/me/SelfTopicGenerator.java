@@ -73,6 +73,7 @@ public class SelfTopicGenerator {
     private final AtomsPromptBuilder atomsPrompts;
     private final SelfAnswers answers;
     private final TopicProgressReset progressReset;
+    private final SelfGapsCache gapsCache;
 
     /** In the private root: where a topic being rebuilt waits until its replacement is ready. */
     static final String REBUILD_DIR = ".rebuild";
@@ -89,15 +90,23 @@ public class SelfTopicGenerator {
         public static final Options PLAIN = new Options(false, List.of(), List.of(), null);
     }
 
-    /** The gaps step's answer: what to ask, and the sections it read (handed back to the generation). */
-    public record GapsView(List<SelfGaps.Gap> gaps, List<String> refs, boolean readable) {
+    /**
+     * The gaps step's answer: what to ask, and the sections it read (handed back to the generation).
+     *
+     * @param checkedAt the day of a stored check reused instead of asking the AI ({@link SelfGapsCache}),
+     *                  or null for a check run now
+     * @param stale     the stored check read a profile snapshot that has changed since
+     */
+    public record GapsView(List<SelfGaps.Gap> gaps, List<String> refs, boolean readable, String checkedAt,
+                           boolean stale) {
     }
 
     public SelfTopicGenerator(GenerationService generation, AiCliService ai, RepoPaths repoPaths,
                               TopicRepository topics, ProfileSnapshot profile, ModelStamp modelStamp,
                               LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts,
-                              SelfAnswers answers, TopicProgressReset progressReset) {
+                              SelfAnswers answers, TopicProgressReset progressReset, SelfGapsCache gapsCache) {
         this.answers = answers;
+        this.gapsCache = gapsCache;
         this.progressReset = progressReset;
         this.generation = generation;
         this.ai = ai;
@@ -144,17 +153,35 @@ public class SelfTopicGenerator {
      *
      * @param uiLanguage the language to ask the candidate in
      * @param replaceId  the topic being rebuilt, or null
+     * @param refresh    run the check even when one is stored for this question
      */
-    public GapsView gaps(TopicGenSpec spec, String uiLanguage, String replaceId) throws IOException {
-        String provider = provider(spec);
+    public GapsView gaps(TopicGenSpec spec, String uiLanguage, String replaceId, boolean refresh) throws IOException {
         List<SelfAnswers.Answer> recorded = answers.all();
-        List<Section> sections = allSections(recorded);
+        List<Section> profileSections = profile.sections();
+        String key = SelfGapsCache.key(spec.question(), spec.note(), replaceId, uiLanguage);
+        String profileHash = SelfGapsCache.profileHash(profileSections);
+        if (!refresh) {
+            Optional<SelfGapsCache.Entry> stored = gapsCache.get(key);
+            if (stored.isPresent()) {
+                // The refs of this question's answers given since are added by the generation itself.
+                SelfGapsCache.Entry e = stored.get();
+                return new GapsView(SelfGapsCache.unanswered(e.gaps(), recorded), e.refs(), true, e.at(),
+                        !e.profile().equals(profileHash));
+            }
+        }
+        String provider = provider(spec);
+        List<Section> sections = new ArrayList<>(profileSections);
+        sections.addAll(SelfAnswers.sections(recorded));
         UnaryOperator<String> ask = prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT);
         List<Section> chosen = union(sections, pick(spec, sections, ask),
                 SelfAnswers.refsFor(recorded, spec.question()));
         SelfGaps.Result found = SelfGaps.parse(
                 ask.apply(SelfGaps.prompt(spec, chosen, uiLanguage, rebuildNotes(replaceId))));
-        return new GapsView(found.gaps(), chosen.stream().map(Section::ref).toList(), found.readable());
+        List<String> refs = chosen.stream().map(Section::ref).toList();
+        if (found.readable()) {
+            gapsCache.put(SelfGapsCache.entry(key, profileHash, found.gaps(), refs));
+        }
+        return new GapsView(found.gaps(), refs, found.readable(), null, false);
     }
 
     /** Records what the candidate answered in the gaps step of {@code question}. */

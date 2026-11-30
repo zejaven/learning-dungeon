@@ -85,9 +85,12 @@ public class TopicGenController {
                                   List<String> profileRefs, String replaceTopicId) {
     }
 
-    /** What the gaps step needs: the question as for a generation, and the language to ask in. */
+    /**
+     * What the gaps step needs: the question as for a generation, and the language to ask in.
+     * {@code refresh} runs the check again instead of reusing the one stored for this question.
+     */
     public record GapsRequest(String question, String note, String provider, List<String> languages,
-                              String uiLanguage, String replaceTopicId) {
+                              String uiLanguage, String replaceTopicId, Boolean refresh) {
     }
 
     /**
@@ -108,7 +111,8 @@ public class TopicGenController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", refusal.get()));
         }
         try {
-            return ResponseEntity.ok(selfTopics.gaps(spec, request.uiLanguage(), replaceId));
+            return ResponseEntity.ok(selfTopics.gaps(spec, request.uiLanguage(), replaceId,
+                    Boolean.TRUE.equals(request.refresh())));
         } catch (IOException | RuntimeException e) {
             return ResponseEntity.internalServerError().body(Map.of("error", String.valueOf(e.getMessage())));
         }

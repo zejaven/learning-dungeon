@@ -433,9 +433,16 @@ export interface SelfGapsResult {
   refs: string[];
   /** false when the AI's reply could not be read: the gaps are unknown, not absent. */
   readable: boolean;
+  /** The day of a stored check reused without asking the AI; null for a check run now. */
+  checkedAt: string | null;
+  /** The stored check read a profile that has changed since. */
+  stale: boolean;
 }
 
-/** The step before a `me` generation: what to ask the candidate. Takes about a minute. */
+/**
+ * The step before a `me` generation: what to ask the candidate. Takes about a minute, unless a
+ * check of the same question is stored (then instant); `refresh` runs it again anyway.
+ */
 export async function fetchSelfGaps(body: {
   question: string;
   note?: string;
@@ -443,6 +450,7 @@ export async function fetchSelfGaps(body: {
   languages?: string[];
   uiLanguage: string;
   replaceTopicId?: string;
+  refresh?: boolean;
 }): Promise<SelfGapsResult> {
   const res = await fetch('/api/topics/generate/me/gaps', {
     method: 'POST',

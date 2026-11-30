@@ -174,6 +174,19 @@ const UI: Record<string, Localized> = {
   },
   selfGapsGenerate: { en: 'Generate with these answers', ru: 'Сгенерировать с этими ответами' },
   selfGapsAnyway: { en: 'Generate anyway', ru: 'Всё равно сгенерировать' },
+  selfGapsStored: {
+    en: 'Questions from the check of {date}, saved: no tokens spent this time.',
+    ru: 'Вопросы из проверки от {date}, сохранённые: токены в этот раз не потрачены.',
+  },
+  selfGapsStale: {
+    en: 'Questions from the check of {date}: your profile has changed since, so some may already be answered there. Check again to be sure.',
+    ru: 'Вопросы из проверки от {date}: профиль с тех пор изменился, на часть из них он, возможно, уже отвечает. Проверьте заново, чтобы знать наверняка.',
+  },
+  selfGapsRecheck: { en: '↻ Check again', ru: '↻ Проверить заново' },
+  selfGapsNone: {
+    en: 'Nothing left to ask from that check.',
+    ru: 'По той проверке спрашивать больше нечего.',
+  },
   rebuildTopic: { en: '♻ Rebuild from profile', ru: '♻ Пересобрать из профиля' },
   rebuildTopicTitle: { en: 'Rebuild the answer from the profile', ru: 'Пересобрать ответ из профиля' },
   rebuildTopicHint: {

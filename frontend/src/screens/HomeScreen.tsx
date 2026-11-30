@@ -11,6 +11,7 @@ import { useReview, useReviewBadge } from '@app/engine/reviewStore';
 import {
   navigate,
   routeForCheat,
+  routeForLesson,
   routeForPractice,
   routeForQuestion,
   routeForReview,
@@ -18,6 +19,7 @@ import {
   useRoute,
 } from '@app/engine/router';
 import { useStore } from '@app/engine/store';
+import { loadTopicView, saveTopicView } from '@app/engine/topicView';
 import { useStyle } from '@app/engine/styleStore';
 import { useVacancies } from '@app/engine/vacancyStore';
 import { linksOf, shownVacancies, vacancyNote } from '@app/vacancies';
@@ -218,8 +220,13 @@ export function HomeScreen() {
   const atomsKey = topic ? `atoms:${topic.id}` : '';
   const atomsTask = useGeneration((s) => (atomsKey ? s.tasks[atomsKey] : undefined));
   const lessonReady = !!(theoryReady && topic!.hasAtoms);
-  const showCheat = !!theoryReady && route.sub === 'cheat';
-  const showLesson = lessonReady && route.sub !== 'theory' && !showCheat;
+  // A plain `#/q/<id>` (a tree click, a link) opens the view picked last; an explicit one is remembered.
+  const view = route.sub ?? loadTopicView();
+  useEffect(() => {
+    if (route.sub) saveTopicView(route.sub);
+  }, [route.sub]);
+  const showCheat = !!theoryReady && view === 'cheat';
+  const showLesson = lessonReady && view === 'lesson';
   const selectTopic = useStore((s) => s.selectTopic);
 
   // When a lesson generation finishes, re-fetch the topic so hasAtoms flips
@@ -473,7 +480,7 @@ export function HomeScreen() {
               <button
                 className={`cheat-toggle-btn${showCheat ? ' active' : ''}`}
                 title={ui(showCheat ? 'cheatClose' : 'cheatOpen', lang)}
-                onClick={() => navigate(showCheat ? routeForQuestion(entry!.id) : routeForCheat(entry!.id))}
+                onClick={() => navigate(showCheat ? routeForLesson(entry!.id) : routeForCheat(entry!.id))}
               >
                 ⚡ {ui('cheatShort', lang)}
               </button>
@@ -539,7 +546,7 @@ export function HomeScreen() {
                     </button>
                   )}
                   {lessonReady && (
-                    <button className="primary" onClick={() => navigate(routeForQuestion(entry!.id))}>
+                    <button className="primary" onClick={() => navigate(routeForLesson(entry!.id))}>
                       {ui('backToLesson', lang)}
                     </button>
                   )}

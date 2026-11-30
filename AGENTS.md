@@ -934,8 +934,12 @@ When adding or changing a `visual.Visual*` model:
   update: it POSTs, then polls for a changed `bootId` and reloads. `UpdatingOverlay`
   covers the screen while the backend rebuilds (see Backend Notes — the `system`
   package). Buttons disable themselves per the status capabilities.
-- Router (`frontend/src/engine/router.ts`) routes: `#/q/<id>` (lesson if one
-  exists, else theory), `#/q/<id>/theory` (forces the reference explanation),
+- Router (`frontend/src/engine/router.ts`) routes: `#/q/<id>` (the view picked
+  last, `engine/topicView.ts` in localStorage, so walking the tree keeps the
+  lesson, reference or cheat sheet open; links to a topic should use this
+  form), `#/q/<id>/lesson` (lesson if one exists, else theory),
+  `#/q/<id>/theory` (forces the reference explanation), `#/q/<id>/cheat`;
+  each explicit one becomes the remembered view,
   `#/q/<id>/practice` (trace/structural/sql/challenge workspace — the "Go to
   practice" button is hidden for `trace` topics once a lesson exists, but the
   route still works),

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { TopicView } from './topicView';
 
 /**
  * Minimal hash-based router. The URL hash is the single source of truth for
@@ -9,7 +10,8 @@ import { useEffect, useState } from 'react';
  *   #/                  landing: home with the roadmap in the detail panel (where the domain has one)
  *   #/roadmap/<module>  the same, with that module opened in the question tree
  *   #/tree              home, nothing selected (on a phone: the tree instead of the map)
- *   #/q/<id>            home, question <id> selected (lesson when one exists, else theory)
+ *   #/q/<id>            home, question <id> selected, in the view picked last (lesson / theory / cheat)
+ *   #/q/<id>/lesson     home, question <id> selected, its lesson (theory when it has none)
  *   #/q/<id>/theory     home, question <id> selected, reference theory forced open
  *   #/q/<id>/practice   workspace (practice) for that question's topic
  *   #/q/<id>/cheat      home, question <id> selected, its cheat sheet open
@@ -31,8 +33,12 @@ export type CheatList =
 export interface Route {
   view: View;
   id: string | null;
-  /** 'theory' forces the reference explanation over the micro-actions lesson; 'cheat' opens the cheat sheet. */
-  sub: 'theory' | 'cheat' | null;
+  /**
+   * The view of the topic: 'lesson' (the micro-actions lesson, or the theory when there is none),
+   * 'theory' (the reference explanation), 'cheat' (the cheat sheet). Null on a plain `#/q/<id>`:
+   * the home screen then opens the view picked last (`topicView.ts`).
+   */
+  sub: TopicView | null;
   /** A roadmap route (`#/`, `#/roadmap/...`); on a phone it shows the map rather than the tree. */
   map: boolean;
   /**
@@ -67,7 +73,7 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'q' && parts[1]) {
     const id = decodeURIComponent(parts[1]);
     if (parts[2] === 'practice') return { ...none, view: 'workspace', id };
-    const sub = parts[2] === 'theory' || parts[2] === 'cheat' ? parts[2] : null;
+    const sub = parts[2] === 'lesson' || parts[2] === 'theory' || parts[2] === 'cheat' ? parts[2] : null;
     return { ...none, view: 'home', id, sub };
   }
   return { ...none, view: 'home', map: true };
@@ -75,6 +81,10 @@ export function parseHash(hash: string): Route {
 
 export function routeForQuestion(id: string): string {
   return `/q/${encodeURIComponent(id)}`;
+}
+
+export function routeForLesson(id: string): string {
+  return `/q/${encodeURIComponent(id)}/lesson`;
 }
 
 export function routeForTheory(id: string): string {

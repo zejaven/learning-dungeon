@@ -43,7 +43,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/apple-touch-icon.png'],
+      includeAssets: ['icons/apple-touch-icon.png', 'favicon.ico', 'icons/favicon-64.png'],
       manifest: {
         name: 'Java Interview Dungeon',
         short_name: 'Dungeon',

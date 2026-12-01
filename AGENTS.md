@@ -253,8 +253,15 @@ private from GitHub only: the app shows it like any domain, the phone included.
   section per task (refs `W1…`, most significant first). It is where the "how
   was it done" facts the stop test demands usually are. The tasks are a page
   each and there may be dozens, so they are never sent wholesale: the picker is
-  told to choose only the ones the question is about, `SelfTopicPrompts.picked`
-  keeps at most `MAX_WORK_TASKS`, and the "send everything" fallback of an
+  told to choose only the ones the question is about, most needed first, and
+  `SelfTopicPrompts.picked` keeps at most `MAX_WORK_TASKS` in the picker's order,
+  never by significance (significance ranks a task in the career, not its use to
+  the question: a Python question once lost the one small project that was all
+  Python to six larger ones that touched it). A task whose key the question or its
+  note names as words ("stock-price-prediction-bot" in "your stock price
+  prediction project", generic last words like "bot" dropped, a one-word key never)
+  is added on top by `withNamed`, whatever the picker said. The "send everything"
+  fallback of an
   unreadable picker answer means the profile WITHOUT them
   (`withoutWorkTasks`). Do not add W sections to that fallback — it is a few
   hundred kilobytes. `WorkTaskSectionsTest` pins all three.

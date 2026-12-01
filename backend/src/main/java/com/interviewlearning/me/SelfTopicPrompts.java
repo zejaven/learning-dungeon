@@ -6,8 +6,9 @@ import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.me.ProfileSnapshot.Section;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -41,7 +42,9 @@ final class SelfTopicPrompts {
                 .append("- Sections whose ref starts with W are real work tasks the candidate did, each a ")
                 .append("full page. Choose only the ones this question is about (a technology, a kind of ")
                 .append("problem, a project it names or clearly needs an example of), at most ")
-                .append(MAX_WORK_TASKS).append(".\n")
+                .append(MAX_WORK_TASKS).append(", the most needed first: when more are named, the ")
+                .append("first ones are kept. A project or task the question or its notes mention by name ")
+                .append("is always needed.\n")
                 .append("- Sections whose ref starts with E describe a company the candidate worked at, ")
                 .append("as the company's own website presents it (what it does, its product, customers). ")
                 .append("Choose a company's section when the question names that employer or asks what ")
@@ -69,25 +72,86 @@ final class SelfTopicPrompts {
      * The sections the picker named, in profile order. An answer naming no known
      * ref (a refusal, an error, prose) selects everything: sending too much is
      * the safe failure, sending nothing would stop the generation for no reason.
+     *
+     * <p>The work-task cap keeps the ones the picker named FIRST, not the most
+     * significant ones: significance ranks a task in the career, not its use to this
+     * question — a question about Python once lost the one small project that was
+     * all about Python to six larger ones that merely touched it.
      */
     static List<Section> picked(List<Section> sections, String answer) {
-        Set<String> refs = new LinkedHashSet<>();
+        Set<String> known = new HashSet<>();
+        sections.forEach(s -> known.add(s.ref()));
+        Set<String> keep = new HashSet<>();
+        int workTasks = 0;
         Matcher m = REF.matcher(answer == null ? "" : answer);
         while (m.find()) {
-            refs.add(m.group());
-        }
-        List<Section> chosen = new ArrayList<>();
-        int workTasks = 0;
-        for (Section s : sections) {
-            if (!refs.contains(s.ref())) {
+            String ref = m.group();
+            if (!known.contains(ref) || keep.contains(ref)) {
                 continue;
             }
-            // In file order, which is most significant first: the cap keeps the strongest.
-            if (!ProfileSnapshot.isWorkTask(s) || workTasks++ < MAX_WORK_TASKS) {
-                chosen.add(s);
+            if (!ref.startsWith(ProfileSnapshot.WORK_TASK_PREFIX) || workTasks++ < MAX_WORK_TASKS) {
+                keep.add(ref);
             }
         }
+        List<Section> chosen = sections.stream().filter(s -> keep.contains(s.ref())).toList();
         return chosen.isEmpty() ? withoutWorkTasks(sections) : chosen;
+    }
+
+    /** Last words of a task key that name a kind of thing, not the thing: "chat-sync-bot" is named as "chat sync". */
+    private static final Set<String> GENERIC_KEY_WORDS = Set.of("bot", "app", "application", "service", "api",
+            "backend", "frontend", "server", "project", "web", "ui", "tool", "tools", "lib", "library");
+
+    /**
+     * {@code chosen} plus the work tasks the question or its note names by their key
+     * ({@link #named}), in profile order. Those come on top of the cap: the picker sees
+     * headings only and may rank them out, and a question that names a project is
+     * answered from that project's page or not at all.
+     */
+    static List<Section> withNamed(TopicGenSpec spec, List<Section> sections, List<Section> chosen) {
+        Set<String> refs = new HashSet<>();
+        chosen.forEach(s -> refs.add(s.ref()));
+        named(spec, sections).forEach(s -> refs.add(s.ref()));
+        return sections.stream().filter(s -> refs.contains(s.ref())).toList();
+    }
+
+    /**
+     * The work tasks whose key ({@code <key> — <title>}) the question or its note
+     * contains as words: "stock-price-prediction-bot" in "your stock price prediction
+     * project", "PB-463" in "the PB-463 fix". At most {@link #MAX_WORK_TASKS}.
+     */
+    static List<Section> named(TopicGenSpec spec, List<Section> sections) {
+        String said = " " + words(text(spec.question()) + " " + text(spec.note())) + " ";
+        List<Section> out = new ArrayList<>();
+        for (Section s : sections) {
+            if (out.size() >= MAX_WORK_TASKS) {
+                break;
+            }
+            String phrase = ProfileSnapshot.isWorkTask(s) ? keyPhrase(s.heading()) : "";
+            if (!phrase.isEmpty() && said.contains(" " + phrase + " ")) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A task key as the words a person would say, generic last words dropped; empty
+     * when what is left is one plain word ("dungeon"), which a question may say
+     * without meaning the project.
+     */
+    static String keyPhrase(String heading) {
+        int dash = heading.indexOf(" — ");
+        String key = words(dash < 0 ? heading : heading.substring(0, dash));
+        List<String> w = new ArrayList<>(key.isEmpty() ? List.of() : List.of(key.split(" ")));
+        while (w.size() > 1 && GENERIC_KEY_WORDS.contains(w.get(w.size() - 1))) {
+            w.remove(w.size() - 1);
+        }
+        boolean distinctive = w.size() >= 2 || w.stream().anyMatch(x -> x.chars().anyMatch(Character::isDigit));
+        return distinctive ? String.join(" ", w) : "";
+    }
+
+    private static String words(String s) {
+        return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
     /**

@@ -447,13 +447,16 @@ public class SelfTopicGenerator {
         return id;
     }
 
+    /** The picker's choice plus the work tasks the question or its note names, whatever the picker said. */
     private List<Section> pick(TopicGenSpec spec, List<Section> sections, UnaryOperator<String> ask) {
+        List<Section> picked;
         try {
-            return SelfTopicPrompts.picked(sections, ask.apply(SelfTopicPrompts.picker(spec, sections)));
+            picked = SelfTopicPrompts.picked(sections, ask.apply(SelfTopicPrompts.picker(spec, sections)));
         } catch (RuntimeException e) {
             log.warn("Profile section picker failed, sending the whole profile: {}", e.getMessage());
-            return SelfTopicPrompts.withoutWorkTasks(sections);
+            picked = SelfTopicPrompts.withoutWorkTasks(sections);
         }
+        return SelfTopicPrompts.withNamed(spec, sections, picked);
     }
 
     /**

@@ -42,6 +42,10 @@ final class SelfTopicPrompts {
                 .append("full page. Choose only the ones this question is about (a technology, a kind of ")
                 .append("problem, a project it names or clearly needs an example of), at most ")
                 .append(MAX_WORK_TASKS).append(".\n")
+                .append("- Sections whose ref starts with E describe a company the candidate worked at, ")
+                .append("as the company's own website presents it (what it does, its product, customers). ")
+                .append("Choose a company's section when the question names that employer or asks what ")
+                .append("the candidate's employer did; not for a question only about the candidate's own work.\n")
                 .append("- Sections whose ref starts with A are what the candidate answered when asked ")
                 .append("about a gap before, the heading being the question asked. Include every one ")
                 .append("that touches this question, also those saying a fact is not known.\n")
@@ -56,7 +60,7 @@ final class SelfTopicPrompts {
         return sb.toString();
     }
 
-    private static final Pattern REF = Pattern.compile("\\b[PRSWA]\\d+\\b");
+    private static final Pattern REF = Pattern.compile("\\b[PRSWAE]\\d+\\b");
 
     /** Work-task sections are a page each: more than this in one prompt drowns the question. */
     static final int MAX_WORK_TASKS = 6;
@@ -87,12 +91,13 @@ final class SelfTopicPrompts {
     }
 
     /**
-     * "Everything" for the safe failure: the whole profile, but not the work tasks. They are
-     * optional depth and run to hundreds of kilobytes together; a question that needed one and
-     * did not get it stops with "facts are missing", which is the honest outcome.
+     * "Everything" for the safe failure: the whole profile, but not the work tasks or the former
+     * employers' briefs. They are optional depth and run to hundreds of kilobytes together; a
+     * question that needed one and did not get it stops with "facts are missing", which is the
+     * honest outcome.
      */
     static List<Section> withoutWorkTasks(List<Section> sections) {
-        return sections.stream().filter(s -> !ProfileSnapshot.isWorkTask(s)).toList();
+        return sections.stream().filter(s -> !ProfileSnapshot.isDetail(s)).toList();
     }
 
     /**

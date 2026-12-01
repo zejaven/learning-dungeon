@@ -250,6 +250,14 @@ private from GitHub only: the app shows it like any domain, the phone included.
   unreadable picker answer means the profile WITHOUT them
   (`withoutWorkTasks`). Do not add W sections to that fallback — it is a few
   hundred kilobytes. `WorkTaskSectionsTest` pins all three.
+- A fifth, optional file, `employers.md`: the companies the candidate worked
+  at, one `### <company>` section each (refs `E1…`), a brief the Job Search App
+  researched from the company's own website (Profile → Former employers) — what
+  the company does, its product, customers. Interviewers ask "what does
+  <employer> do?" about the CV, and the profile only names the company. The
+  picker is told to choose a company's section when the question names that
+  employer or asks what it did; like W, E sections stay out of the "send
+  everything" fallback (`ProfileSnapshot.isDetail`). `EmployerSectionsTest` pins it.
 - Grading: a `DomainVoice` with `spoken` is graded by `api/SpokenAnswerGrading`
   instead of the knowledge rules. The reference is ONE explanation per topic,
   written around its main question, and handed over whole it turned into a

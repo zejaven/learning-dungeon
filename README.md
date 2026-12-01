@@ -87,7 +87,9 @@ yourself, a project, why this role, salary, visa.
   `screening-answers.md`). Point `me.profile-dir` in `config/secret.yml` at that
   folder. An optional fourth file, `work-tasks.md`, holds the real work tasks
   the Job Search App described from your commits; a question pulls in only the
-  few tasks it is about. Only the sections a question needs are sent to the AI, and the
+  few tasks it is about. A fifth, `employers.md`, holds a brief per former
+  employer (what the company does, from its own website), picked when a question
+  is about that company. Only the sections a question needs are sent to the AI, and the
   contract (`prompts/add-self-topic.md`) forbids inventing facts. Before the
   answer is written the app asks you about what the profile lacks, some
   questions with a likely answer to confirm; answer what you can, mark what you

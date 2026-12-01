@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 /**
  * The candidate's facts, read from the profile snapshot the Job Search App
  * exports: {@code candidate-profile.md}, {@code resume.md} and
- * {@code screening-answers.md} in the folder {@code app.me.profile-dir} names.
+ * {@code screening-answers.md} in the folder {@code app.me.profile-dir} names,
+ * plus the optional {@code work-tasks.md} and {@code employers.md}.
  * It is the only source a {@code me} topic may take facts from.
  *
  * <p>The files are read on every generation, so a fresh export is picked up
@@ -34,8 +35,18 @@ public class ProfileSnapshot {
     /** Optional: the candidate's real work tasks, described from their commits by the Job Search App. */
     static final String WORK_TASKS = "work-tasks.md";
 
+    /**
+     * Optional: the companies the candidate worked at, as their own websites describe them — a
+     * brief per company, researched by the Job Search App (Profile → Former employers). An
+     * interviewer asks "what does Voximplant do?" about the CV; the profile itself only names it.
+     */
+    static final String EMPLOYERS = "employers.md";
+
     /** The ref prefix of a work-task section. They are long, so they are never sent wholesale. */
     static final String WORK_TASK_PREFIX = "W";
+
+    /** The ref prefix of a former employer's brief; like a work task, depth to pick, never sent wholesale. */
+    static final String EMPLOYER_PREFIX = "E";
 
     /**
      * One piece of the snapshot.
@@ -80,7 +91,7 @@ public class ProfileSnapshot {
         }
         Path dir = Path.of(configuredDir);
         return parse(read(dir.resolve(PROFILE)), read(dir.resolve(RESUME)), read(dir.resolve(SCREENING)),
-                read(dir.resolve(WORK_TASKS)));
+                read(dir.resolve(WORK_TASKS)), read(dir.resolve(EMPLOYERS)));
     }
 
     private static String read(Path file) throws IOException {
@@ -92,11 +103,16 @@ public class ProfileSnapshot {
     }
 
     static List<Section> parse(String profile, String resume, String screening, String workTasks) {
+        return parse(profile, resume, screening, workTasks, "");
+    }
+
+    static List<Section> parse(String profile, String resume, String screening, String workTasks, String employers) {
         List<Section> sections = new ArrayList<>();
         sections.addAll(profileSections(profile));
         sections.addAll(resumeSections(resume));
         sections.addAll(screeningSections(screening));
-        sections.addAll(workTaskSections(workTasks));
+        sections.addAll(entrySections(workTasks, WORK_TASK_PREFIX, WORK_TASKS));
+        sections.addAll(entrySections(employers, EMPLOYER_PREFIX, EMPLOYERS));
         return sections;
     }
 
@@ -105,15 +121,26 @@ public class ProfileSnapshot {
         return section.ref().startsWith(WORK_TASK_PREFIX);
     }
 
+    /** Whether the section is a former employer's brief ({@code E…}). */
+    public static boolean isEmployer(Section section) {
+        return section.ref().startsWith(EMPLOYER_PREFIX);
+    }
+
+    /** Detail to pick from — a work task or a former employer — never part of "the whole profile". */
+    public static boolean isDetail(Section section) {
+        return isWorkTask(section) || isEmployer(section);
+    }
+
     private static final Pattern WORK_TASK_ENTRY = Pattern.compile("^###\\s+(.+?)\\s*$");
 
     /**
-     * work-tasks.md: one {@code ### <key> — <title>} per task, its description below with deeper
-     * headings. Each task is a section of its own, so a question about one technology pulls the
-     * one or two tasks that used it, not all seventy. Text before the first task is an intro and
-     * is dropped.
+     * work-tasks.md and employers.md: one {@code ###} entry each — {@code <key> — <title>} for a
+     * task, the company's name for an employer — its text below with deeper headings. Each is a
+     * section of its own, so a question about one technology pulls the one or two tasks that used
+     * it, and a question about one employer that employer's brief. Text before the first entry is
+     * an intro and is dropped.
      */
-    private static List<Section> workTaskSections(String text) {
+    private static List<Section> entrySections(String text, String prefix, String source) {
         List<Section> out = new ArrayList<>();
         String heading = null;
         StringBuilder body = new StringBuilder();
@@ -121,7 +148,7 @@ public class ProfileSnapshot {
             Matcher m = WORK_TASK_ENTRY.matcher(line.stripTrailing());
             if (m.matches()) {
                 if (heading != null) {
-                    add(out, WORK_TASK_PREFIX, WORK_TASKS, heading, body);
+                    add(out, prefix, source, heading, body);
                 }
                 body.setLength(0);
                 heading = m.group(1);
@@ -130,7 +157,7 @@ public class ProfileSnapshot {
             }
         }
         if (heading != null) {
-            add(out, WORK_TASK_PREFIX, WORK_TASKS, heading, body);
+            add(out, prefix, source, heading, body);
         }
         return out;
     }

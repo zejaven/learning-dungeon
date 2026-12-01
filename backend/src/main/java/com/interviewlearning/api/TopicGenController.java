@@ -211,7 +211,8 @@ public class TopicGenController {
      * ordered from outside the app the same way, with {@code domainId: company}.
      */
     private ResponseEntity<Map<String, String>> generateCompanyTopic(GenerateRequest request) {
-        TopicGenSpec spec = new TopicGenSpec(request.question(), null, null, null, null, null,
+        // categoryId company-former-employers: a company the candidate worked at (its own contract)
+        TopicGenSpec spec = new TopicGenSpec(request.question(), null, request.categoryId(), null, null, null,
                 request.provider(), request.languages(), PrivateDomains.COMPANY, request.note());
         Optional<String> refusal = busy(CompanyTopicGenerator.key()).or(() -> companyTopics.refusal(spec));
         if (refusal.isPresent()) {

@@ -61,6 +61,16 @@ public class CompanyTopicGenerator {
 
     private static final String ID_PREFIX = PrivateDomains.COMPANY + "-";
 
+    /**
+     * The category of a topic about a company the candidate WORKED at (the Job Search App's
+     * Profile → Former employers), sent as the request's {@code categoryId}. Such a topic answers
+     * "what does your previous employer do?" in an interview elsewhere, so it has its own contract
+     * ({@code add-former-employer-topic.md}): the candidate speaks about the company, not to it,
+     * and has no questions to ask it. The default contract, written for a company the candidate
+     * is about to interview with, made all four former employers say "I know that you're ...".
+     */
+    public static final String FORMER_EMPLOYERS = PrivateDomains.COMPANY + "-former-employers";
+
     /** A brief shorter than this cannot carry a page worth learning. */
     static final int MIN_BRIEF_CHARS = 400;
 
@@ -123,6 +133,16 @@ public class CompanyTopicGenerator {
         return Optional.empty();
     }
 
+    /** Whether the request is for a former employer's topic rather than a prospective one's. */
+    static boolean formerEmployer(TopicGenSpec spec) {
+        return FORMER_EMPLOYERS.equals(text(spec.categoryId()));
+    }
+
+    /** The contract file the run follows. */
+    static String contractFile(TopicGenSpec spec) {
+        return formerEmployer(spec) ? "add-former-employer-topic.md" : "add-company-topic.md";
+    }
+
     /** Starts the generation, or returns the one already running for this domain. */
     public GenerationTask start(TopicGenSpec spec) {
         String provider = provider(spec);
@@ -131,7 +151,7 @@ public class CompanyTopicGenerator {
         return generation.startJob(key(), provider, AiTask.GENERATE_TOPIC,
                 steps -> {
                     String contract = Files.readString(
-                            repoPaths.promptsDir().resolve("add-company-topic.md"), StandardCharsets.UTF_8);
+                            repoPaths.promptsDir().resolve(contractFile(spec)), StandardCharsets.UTF_8);
                     String id = run(spec, contract, provider, ai.modelFor(provider, AiTask.GENERATE_TOPIC),
                             languages, steps);
                     created.set(id);
@@ -210,7 +230,10 @@ public class CompanyTopicGenerator {
     static String prompt(String contract, TopicGenSpec spec, String provider, String model,
                          List<String> languages) {
         StringBuilder sb = new StringBuilder(contract);
-        sb.append("\n\n---\n\nCOMPANY TO WRITE THE TOPIC ABOUT:\n\n").append(text(spec.question()))
+        sb.append(formerEmployer(spec)
+                        ? "\n\n---\n\nFORMER EMPLOYER TO WRITE THE TOPIC ABOUT:\n\n"
+                        : "\n\n---\n\nCOMPANY TO WRITE THE TOPIC ABOUT:\n\n")
+                .append(text(spec.question()))
                 .append("\n\n---\n\nTOPIC METADATA TO SET IN topic.yaml:\n")
                 .append("- aiProvider: ").append(provider).append("\n");
         if (model != null && !model.isBlank()) {

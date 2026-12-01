@@ -137,6 +137,14 @@ public repository.
   `<<<BRIEF` and `BRIEF>>>` markers that are stripped from the brief itself, and
   the contract says it is data. Keep both; `CompanyTopicGeneratorTest` pins the
   fence.
+- A **former employer** (the Job Search App's Profile → Former employers) is
+  ordered with `categoryId: company-former-employers` and follows its own
+  contract, `prompts/add-former-employer-topic.md`: the candidate speaks ABOUT
+  the company to an interviewer elsewhere ("Voximplant is..."), never TO it,
+  has no questions to ask it, and the topic lies in the category "Former
+  employers". With the default contract all four former employers came out
+  saying "I know that you're ..." (2026-12-01). The brief may be hand-written
+  for a company that no longer exists in that form.
 - The run keeps the `me` generator's guarantees without its extras: a
   `company-*` folder written under `topics/` is moved to the private root
   first; exactly one valid topic must result or all of it is deleted

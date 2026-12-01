@@ -659,6 +659,16 @@ const UI: Record<string, Localized> = {
   bulkModules: { en: 'Modules', ru: 'Модули' },
   bulkCategories: { en: 'Categories', ru: 'Категории' },
   bulkAllGroups: { en: 'All', ru: 'Все' },
+  bulkCompanies: { en: 'Companies', ru: 'Компании' },
+  bulkCompaniesClear: { en: 'Clear', ru: 'Сбросить' },
+  bulkCompaniesOff: {
+    en: 'None ticked: every question of the ticked modules. Tick companies to take only what their vacancies picked.',
+    ru: 'Ничего не отмечено: все вопросы отмеченных модулей. Отметьте компании, чтобы взять только выбранное для их вакансий.',
+  },
+  bulkCompaniesOn: {
+    en: 'Only the questions the ticked companies\' vacancies picked, in the ticked modules.',
+    ru: 'Только вопросы, выбранные для вакансий отмеченных компаний, в отмеченных модулях.',
+  },
   bulkEndTime: { en: 'Stop by', ru: 'Остановить к' },
   bulkEndTimeHint: {
     en: 'A time already past today means tomorrow (e.g. 10:00 tonight = tomorrow morning).',

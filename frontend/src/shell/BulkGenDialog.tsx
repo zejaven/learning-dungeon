@@ -11,10 +11,26 @@ const BULK_TITLE: Record<BulkKind, string> = {
   cheats: 'bulkDialogTitleCheats',
 };
 
-/** A module (or, without a roadmap, a category) that has items to generate. */
-export interface BulkGroup {
-  id: string;
+/** One item the run could generate: where it sits in the tree, and which employers picked it. */
+export interface BulkRow {
+  /** Its module (or, without a roadmap, its category). */
+  groupId: string;
   /** Already localized. */
+  groupName: string;
+  /** Keys of the companies whose vacancies picked it. */
+  companies: string[];
+}
+
+/** An employer of the company filter that picked at least one of the rows. */
+export interface BulkCompany {
+  key: string;
+  name: string;
+  /** At least one of its vacancies is still current. */
+  active: boolean;
+}
+
+interface Group {
+  id: string;
   name: string;
   count: number;
 }
@@ -25,43 +41,69 @@ function defaultEndTime(hoursAhead: number): string {
   return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
 }
 
+function toggled(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
 /**
  * Start-confirmation dialog for a bulk-generation run: which modules to cover
- * (all by default) and so how many items will be generated, the stop time (time-of-day; already past today = tomorrow) and the
- * usage cap that must hold once the 5-hour limit window outlives the stop time.
+ * (all by default) and, optionally, only what some employers' vacancies picked
+ * (none ticked = no such limit; the tree's company filter starts ticked), and so
+ * how many items will be generated; the stop time (time-of-day; already past
+ * today = tomorrow) and the usage cap that must hold once the 5-hour limit
+ * window outlives the stop time.
  */
 export function BulkGenDialog({
   kind,
-  groups,
+  rows,
+  companies,
+  initialCompany,
   groupsAreModules,
   onConfirm,
   onClose,
 }: {
   kind: BulkKind;
-  groups: BulkGroup[];
+  rows: BulkRow[];
+  companies: BulkCompany[];
+  /** The company the tree is filtered by, ticked at the start. */
+  initialCompany: string | null;
   /** True where the tree is a roadmap of modules; otherwise the groups are categories. */
   groupsAreModules: boolean;
-  onConfirm: (groupIds: Set<string>, endTime: string, maxPercent: number, maxWeeklyPercent: number) => void;
+  /** `rows` indices to generate, in their order. */
+  onConfirm: (rowIndices: number[], endTime: string, maxPercent: number, maxWeeklyPercent: number) => void;
   onClose: () => void;
 }) {
   const lang = useLang((s) => s.lang);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(groups.map((g) => g.id)));
+  const [pickedCompanies, setPickedCompanies] = useState<Set<string>>(
+    () => new Set(initialCompany && companies.some((c) => c.key === initialCompany) ? [initialCompany] : []),
+  );
+  const byCompany = (r: BulkRow) => pickedCompanies.size === 0 || r.companies.some((k) => pickedCompanies.has(k));
+
+  // Every module stays listed, with what the company choice leaves in it.
+  const groups: Group[] = [];
+  for (const r of rows) {
+    let g = groups.find((x) => x.id === r.groupId);
+    if (!g) groups.push((g = { id: r.groupId, name: r.groupName, count: 0 }));
+    if (byCompany(r)) g.count++;
+  }
+  const companyCount = (key: string) => rows.filter((r) => r.companies.includes(key)).length;
+
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(rows.map((r) => r.groupId)));
   const allRef = useRef<HTMLInputElement>(null);
   const allPicked = groups.every((g) => picked.has(g.id));
   const nonePicked = groups.every((g) => !picked.has(g.id));
-  const count = groups.reduce((n, g) => n + (picked.has(g.id) ? g.count : 0), 0);
+  const chosen = rows.flatMap((r, i) => (picked.has(r.groupId) && byCompany(r) ? [i] : []));
+  const count = chosen.length;
   // "All" shows a dash when only some are picked; that state exists only as a DOM property.
   useEffect(() => {
     if (allRef.current) allRef.current.indeterminate = !allPicked && !nonePicked;
   }, [allPicked, nonePicked]);
 
   function toggle(id: string) {
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setPicked((prev) => toggled(prev, id));
   }
 
   const starting = useBulk((s) => s.starting);
@@ -99,13 +141,44 @@ export function BulkGenDialog({
           </div>
           <div className="bulk-groups">
             {groups.map((g) => (
-              <label key={g.id}>
+              <label key={g.id} className={g.count === 0 ? 'empty' : undefined}>
                 <input type="checkbox" checked={picked.has(g.id)} onChange={() => toggle(g.id)} />
                 <span className="bulk-group-name">{g.name}</span>
                 <span className="bulk-group-count">{g.count}</span>
               </label>
             ))}
           </div>
+          {companies.length > 0 && (
+            <>
+              <div className="bulk-groups-head bulk-companies-head">
+                <span>{ui('bulkCompanies', lang)}</span>
+                {pickedCompanies.size > 0 && (
+                  <button type="button" className="link-btn" onClick={() => setPickedCompanies(new Set())}>
+                    {ui('bulkCompaniesClear', lang)}
+                  </button>
+                )}
+              </div>
+              <div className="bulk-groups">
+                {companies.map((c) => (
+                  <label key={c.key} className={c.active ? undefined : 'empty'}>
+                    <input
+                      type="checkbox"
+                      checked={pickedCompanies.has(c.key)}
+                      onChange={() => setPickedCompanies((prev) => toggled(prev, c.key))}
+                    />
+                    <span className="bulk-group-name">
+                      {c.name}
+                      {c.active ? '' : ` (${ui('vacancyNotCurrent', lang)})`}
+                    </span>
+                    <span className="bulk-group-count">{companyCount(c.key)}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="bulk-companies-hint">
+                {ui(pickedCompanies.size > 0 ? 'bulkCompaniesOn' : 'bulkCompaniesOff', lang)}
+              </p>
+            </>
+          )}
           <p>
             {ui('bulkDialogCount', lang)} <strong>{count}</strong>
           </p>
@@ -182,7 +255,7 @@ export function BulkGenDialog({
           <button
             className="primary"
             disabled={!canConfirm}
-            onClick={() => onConfirm(picked, noDeadline ? '' : endTime, maxPercent, maxWeeklyPercent)}
+            onClick={() => onConfirm(chosen, noDeadline ? '' : endTime, maxPercent, maxWeeklyPercent)}
           >
             {ui('bulkStart', lang)}
           </button>

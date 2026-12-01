@@ -22,7 +22,7 @@ import { useStore } from '@app/engine/store';
 import { loadTopicView, saveTopicView } from '@app/engine/topicView';
 import { useStyle } from '@app/engine/styleStore';
 import { useVacancies } from '@app/engine/vacancyStore';
-import { linksOf, shownVacancies, vacancyNote } from '@app/vacancies';
+import { companiesOf, companyHas, linksOf, shownVacancies, vacancyNote } from '@app/vacancies';
 import { VacancyLinks } from '@app/shell/VacancyLinks';
 import { langsOf, tl, tlStrict, ui, useLang } from '@app/i18n';
 import { LANG_CODES, langChip, langName } from '@app/languages';
@@ -36,7 +36,7 @@ import { AiProviderSelector } from '@app/shell/AiProviderSelector';
 import { AssistantDialog } from '@app/shell/AssistantDialog';
 import { BossFightDialog } from '@app/shell/BossFightDialog';
 import { BulkGenBar } from '@app/shell/BulkGenBar';
-import { BulkGenDialog, type BulkGroup } from '@app/shell/BulkGenDialog';
+import { BulkGenDialog, type BulkCompany, type BulkRow } from '@app/shell/BulkGenDialog';
 import { CategoryTree } from '@app/shell/CategoryTree';
 import { CheatSheetPanel } from '@app/shell/CheatSheetPanel';
 import { Celebration } from '@app/shell/Celebration';
@@ -131,7 +131,7 @@ export function HomeScreen() {
     const byId = new Map(topics.map((t) => [t.id, t]));
     const withTopic = ordered.flatMap(({ entry, group }) => {
       const topic = entry.topicId ? byId.get(entry.topicId) : undefined;
-      return topic ? [{ topic, group }] : [];
+      return topic ? [{ topic, group, entry }] : [];
     });
     const atoms = withTopic.filter(({ topic }) => !topic.hasAtoms);
     // Tasks sit in a lesson chain, so they follow lessons; Java topics only.
@@ -143,28 +143,34 @@ export function HomeScreen() {
     return { theory, atoms, tasks, cheats };
   }, [topics, manualQuestions, domainId]);
 
-  // The modules (or categories) holding something to generate, in tree order,
-  // so the bulk dialog can limit a run to some of them.
-  const bulkGroups = useMemo(() => {
-    if (!bulkKind) return [];
-    const counts = new Map<string, BulkGroup>();
-    for (const { group } of bulkMissing[bulkKind]) {
-      const known = counts.get(group.id);
-      if (known) known.count++;
-      else counts.set(group.id, { id: group.id, name: tl(group.name, lang), count: 1 });
-    }
-    return [...counts.values()];
-  }, [bulkKind, bulkMissing, lang]);
+  // What the bulk dialog chooses from, in tree order: each item's module (or category) and the
+  // employers that picked it, among the vacancies the tree's company filter takes into account.
+  const bulkVacancies = useVacancies((s) => s.vacancies);
+  const bulkShowInactive = useVacancies((s) => s.showInactive);
+  const bulkCompanyKey = useVacancies((s) => s.companyKey);
+  const bulkChoice = useMemo(() => {
+    if (!bulkKind) return { rows: [] as BulkRow[], companies: [] as BulkCompany[] };
+    const all = companiesOf(shownVacancies(bulkVacancies, bulkShowInactive));
+    const rows: BulkRow[] = bulkMissing[bulkKind].map(({ group, entry }) => ({
+      groupId: group.id,
+      groupName: tl(group.name, lang),
+      companies: all.filter((c) => companyHas(c, entry)).map((c) => c.key),
+    }));
+    const used = new Set(rows.flatMap((r) => r.companies));
+    const companies = all
+      .filter((c) => used.has(c.key))
+      .map((c) => ({ key: c.key, name: c.name, active: c.active }));
+    return { rows, companies };
+  }, [bulkKind, bulkMissing, bulkVacancies, bulkShowInactive, lang]);
 
   async function confirmBulk(
     kind: BulkKind,
-    groupIds: Set<string>,
+    rowIndices: number[],
     endTime: string,
     maxPercent: number,
     maxWeeklyPercent: number,
   ) {
-    const picked = <T extends { group: { id: string } }>(list: T[]) =>
-      list.filter(({ group }) => groupIds.has(group.id));
+    const picked = <T,>(list: T[]) => rowIndices.map((i) => list[i]);
     const items =
       kind === 'theory'
         ? picked(bulkMissing.theory).map(({ categoryId: catId, entry: e }) => ({
@@ -677,10 +683,12 @@ export function HomeScreen() {
       {bulkKind && (
         <BulkGenDialog
           kind={bulkKind}
-          groups={bulkGroups}
+          rows={bulkChoice.rows}
+          companies={bulkChoice.companies}
+          initialCompany={bulkCompanyKey}
           groupsAreModules={hasRoadmap(domainId)}
-          onConfirm={(groupIds, endTime, maxPercent, maxWeeklyPercent) =>
-            void confirmBulk(bulkKind, groupIds, endTime, maxPercent, maxWeeklyPercent)
+          onConfirm={(rowIndices, endTime, maxPercent, maxWeeklyPercent) =>
+            void confirmBulk(bulkKind, rowIndices, endTime, maxPercent, maxWeeklyPercent)
           }
           onClose={() => setBulkKind(null)}
         />

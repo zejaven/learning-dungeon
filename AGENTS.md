@@ -118,7 +118,10 @@ public repository.
   of one employer filter together) and `companyTopicId` (`CompanyTopicGenerator.topicOf`).
   "Not current" (persisted, `engine/vacancyStore`) also offers the companies
   whose vacancies are over, greyed, and greys the questions picked only for
-  them; off, those vacancies count for nothing. A question's card lists its
+  them; off, those vacancies count for nothing. The bulk dialog
+  (`shell/BulkGenDialog`) offers the same companies next to its modules: none
+  ticked means no limit, ticked ones keep only what their vacancies picked, and
+  the tree's filtered company starts ticked. A question's card lists its
   vacancies and reasons (`shell/VacancyLinks`), and an about-me question's
   generation note starts from its vacancies' notes (`vacancies.ts
   vacancyNote`, the filtered company's alone) — the question keeps one note

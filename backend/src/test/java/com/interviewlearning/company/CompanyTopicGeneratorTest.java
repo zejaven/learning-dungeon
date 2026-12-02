@@ -248,6 +248,44 @@ class CompanyTopicGeneratorTest {
         assertEquals("", CompanyTopicGenerator.companyKey("  "));
     }
 
+    @Test
+    void aFormerEmployerAndAProspectiveOneOfTheSameCompanyAreTwoTopics() throws IOException {
+        TopicGenSpec former = new TopicGenSpec("Acme", null, CompanyTopicGenerator.FORMER_EMPLOYERS, null, null,
+                null, "claude", List.of("en"), "company", BRIEF);
+        topic("topics-private/company-acme", "company-acme", "company", "Acme");
+
+        assertTrue(generator.refusal(SPEC).isPresent());
+        assertFalse(generator.refusal(former).isPresent(), "worked there, interviews there again");
+
+        // The AI is told the folder is taken, and the category is set whatever it wrote.
+        FakeAi ai = new FakeAi(() -> topic("topics-private/company-acme-former", "company-acme-former", "company",
+                "Acme"));
+        assertEquals("company-acme-former",
+                generator.run(former, "CONTRACT", "claude", "model-x", List.of("en"), ai));
+        assertTrue(ai.prompts.get(0).contains("IDS ALREADY TAKEN"), ai.prompts.get(0));
+        assertTrue(ai.prompts.get(0).contains("- company-acme\n"), ai.prompts.get(0));
+        assertTrue(ai.prompts.get(0).contains("`company-<name>-former`"), ai.prompts.get(0));
+        String yaml = Files.readString(repo.resolve("topics-private/company-acme-former/topic.yaml"));
+        assertTrue(yaml.contains("categoryId: company-former-employers\n"), yaml);
+        assertFalse(yaml.contains("categoryId: company-employers"), yaml);
+
+        assertTrue(generator.refusal(former).orElseThrow().contains("company-acme-former"));
+        // A vacancy links to the topic for interviewing there, not to the former-employer one.
+        var all = new TopicRepository(new RepoPaths(repo.toString())).listTopics();
+        assertEquals("company-acme", CompanyTopicGenerator.topicOf("Acme", all).orElseThrow());
+    }
+
+    @Test
+    void theCategoryIsStampedWithoutTouchingTheRest() {
+        String yaml = "id: company-x\ncategory:\n  en: Whatever\ncategoryId: company-whatever\n"
+                + "categoryName: 'Whatever'\nmode: theory";
+        assertEquals("id: company-x\ncategory:\n  en: Whatever\nmode: theory\n"
+                + "categoryId: company-former-employers\ncategoryName: 'Former employers'\n",
+                CompanyTopicGenerator.withCategory(yaml, true));
+        assertTrue(CompanyTopicGenerator.withCategory("id: company-x\n", false)
+                .endsWith("categoryId: company-employers\ncategoryName: 'Employers'\n"));
+    }
+
     private static TopicGenSpec spec(String company, String brief) {
         return new TopicGenSpec(company, null, null, null, null, null, "claude", List.of("en"), "company", brief);
     }

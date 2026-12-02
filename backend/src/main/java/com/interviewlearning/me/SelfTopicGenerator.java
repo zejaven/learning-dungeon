@@ -165,8 +165,11 @@ public class SelfTopicGenerator {
             if (stored.isPresent()) {
                 // The refs of this question's answers given since are added by the generation itself.
                 SelfGapsCache.Entry e = stored.get();
-                return new GapsView(SelfGapsCache.unanswered(e.gaps(), recorded), e.refs(), true, e.at(),
-                        !e.profile().equals(profileHash));
+                boolean stale = !e.profile().equals(profileHash);
+                // Refs are positions in the profile ("W3" is the third task): once it changed they
+                // may name other sections, so the generation picks again instead.
+                return new GapsView(SelfGapsCache.unanswered(e.gaps(), recorded),
+                        stale ? List.of() : e.refs(), true, e.at(), stale);
             }
         }
         String provider = provider(spec);
@@ -447,16 +450,15 @@ public class SelfTopicGenerator {
         return id;
     }
 
-    /** The picker's choice plus the work tasks the question or its note names, whatever the picker said. */
+    /** The picker's choice, the work tasks the question or its note names first, whatever the picker said. */
     private List<Section> pick(TopicGenSpec spec, List<Section> sections, UnaryOperator<String> ask) {
-        List<Section> picked;
+        List<Section> named = SelfTopicPrompts.named(spec, sections);
         try {
-            picked = SelfTopicPrompts.picked(sections, ask.apply(SelfTopicPrompts.picker(spec, sections)));
+            return SelfTopicPrompts.picked(sections, ask.apply(SelfTopicPrompts.picker(spec, sections)), named);
         } catch (RuntimeException e) {
             log.warn("Profile section picker failed, sending the whole profile: {}", e.getMessage());
-            picked = SelfTopicPrompts.withoutWorkTasks(sections);
+            return SelfTopicPrompts.fallback(sections, named);
         }
-        return SelfTopicPrompts.withNamed(spec, sections, picked);
     }
 
     /**

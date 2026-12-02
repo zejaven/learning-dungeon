@@ -97,10 +97,7 @@ public final class SelfGaps {
                     .append(text(rebuildNotes)).append("\n");
         }
         sb.append("\nPROFILE FACTS:\n");
-        for (Section s : sections) {
-            sb.append("\n### [").append(s.source()).append("] ").append(s.heading()).append("\n\n")
-                    .append(s.text()).append("\n");
-        }
+        SelfTopicPrompts.appendFacts(sb, sections);
         return sb.toString();
     }
 

@@ -2,6 +2,7 @@ package com.interviewlearning.api;
 
 import com.interviewlearning.ai.AiCliService;
 import com.interviewlearning.ai.AiTask;
+import com.interviewlearning.company.CompanyTopicGenerator;
 import com.interviewlearning.lang.ContentLanguages;
 import com.interviewlearning.topics.PrivateDomains;
 import com.interviewlearning.topics.TopicDtos.TopicDetail;
@@ -86,9 +87,33 @@ public class AssistantController {
                     + "candidate's answer to ONE specific question. ",
             "HTTP, JSON");
 
-    private static DomainVoice voiceFor(Optional<TopicDetail> topic) {
+    /**
+     * A former employer's topic ({@link CompanyTopicGenerator#FORMER_EMPLOYERS}) lies in the
+     * {@code company} domain but is said to an interviewer ELSEWHERE, about the company in the
+     * third person: the company voice would grade it as that company's own interviewer.
+     */
+    private static final DomainVoice FORMER_EMPLOYER_VOICE = new DomainVoice(
+            "concise, friendly interview coach who helps a candidate learn the facts about "
+                    + "a company they worked at before, to explain it to interviewers at other companies",
+            "You are an interviewer at ANOTHER company who saw this employer on the candidate's CV, "
+                    + "grading how well the candidate explains what that former employer does, from their "
+                    + "answer to ONE question about it. The candidate speaks about it in the third person; "
+                    + "that is correct. ",
+            "pricing, customers, founders");
+
+    private DomainVoice voiceFor(Optional<TopicDetail> topic) {
+        if (topic.isPresent() && PrivateDomains.COMPANY.equals(topic.get().domainId())
+                && formerEmployer(topic.get().id())) {
+            return FORMER_EMPLOYER_VOICE;
+        }
         return topic.map(t -> VOICES.getOrDefault(t.domainId(), GENERIC_VOICE))
                 .orElse(VOICES.get("java"));
+    }
+
+    /** TopicDetail carries no categoryId; the summary does. */
+    private boolean formerEmployer(String topicId) {
+        return topics.listTopics().stream()
+                .anyMatch(s -> s.id().equals(topicId) && CompanyTopicGenerator.isFormerEmployer(s));
     }
 
     public record AskRequest(String topicId, String question, String code, String lang, String provider) {

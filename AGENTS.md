@@ -144,7 +144,16 @@ public repository.
   has no questions to ask it, and the topic lies in the category "Former
   employers". With the default contract all four former employers came out
   saying "I know that you're ..." (2026-12-01). The brief may be hand-written
-  for a company that no longer exists in that form.
+  for a company that no longer exists in that form. The generator stamps
+  `categoryId`/`categoryName` itself (`withCategory`) rather than trusting the
+  AI, because the kind decides more than the tree: `AssistantController` grades
+  a former employer as an interviewer ELSEWHERE (`FORMER_EMPLOYER_VOICE`, the
+  third person is right), and "already has a topic" compares only topics of the
+  same kind — a company the candidate worked at and interviews with again gets
+  one of each. The prompt lists the `company-*` ids already taken (the second
+  one is `company-<name>-former` / `-interview`), since a rewritten folder is not
+  a new one and nothing would notice. A vacancy links to the interviewing topic
+  first (`topicOf`).
 - The run keeps the `me` generator's guarantees without its extras: a
   `company-*` folder written under `topics/` is moved to the private root
   first; exactly one valid topic must result or all of it is deleted
@@ -235,7 +244,9 @@ private from GitHub only: the app shows it like any domain, the phone included.
   without generating does not cost the two runs again: the next open shows the
   stored questions, minus those answered since. It remembers a hash of the
   profile it read; once the profile changes the questions are still shown, but
-  marked stale, and "Check again" (`refresh: true`) runs a new check. An
+  marked stale, and "Check again" (`refresh: true`) runs a new check. A stale
+  check hands back no section refs: they are positions ("W3" is the third
+  task) and may name other sections now, so the generation picks again. An
   unreadable check is never stored.
 - The answers file is never overwritten when it cannot be read: `save` sets
   it aside as `.answers.json.unreadable-<millis>` first. The gaps dialog sends
@@ -258,13 +269,16 @@ private from GitHub only: the app shows it like any domain, the phone included.
   never by significance (significance ranks a task in the career, not its use to
   the question: a Python question once lost the one small project that was all
   Python to six larger ones that touched it). A task whose key the question or its
-  note names as words ("stock-price-prediction-bot" in "your stock price
-  prediction project", generic last words like "bot" dropped, a one-word key never)
-  is added on top by `withNamed`, whatever the picker said. The "send everything"
-  fallback of an
-  unreadable picker answer means the profile WITHOUT them
-  (`withoutWorkTasks`). Do not add W sections to that fallback — it is a few
-  hundred kilobytes. `WorkTaskSectionsTest` pins all three.
+  note names (`named`) takes the first places under that cap, whatever the picker
+  said: the key as written ("PB-463", "stock-price-prediction-bot"), a key with a
+  number as words ("PB 463"), or its words with generic last words like "bot"
+  dropped and followed by such a word ("your stock price prediction project"); a
+  one-word key never. Keys are often technology names, so plain words alone do
+  not match: "spring-boot-app" must not answer every Spring Boot question. The
+  "send everything" fallback of an unreadable picker answer means the profile
+  WITHOUT them (`withoutWorkTasks`), plus only the named ones (`fallback`). Do
+  not add the other W sections to that fallback — it is a few hundred
+  kilobytes. `WorkTaskSectionsTest` pins all of this.
 - A fifth, optional file, `employers.md`: the companies the candidate worked
   at, one `### <company>` section each (refs `E1…`), a brief the Job Search App
   researched from the company's own website (Profile → Former employers) — what
@@ -272,7 +286,12 @@ private from GitHub only: the app shows it like any domain, the phone included.
   <employer> do?" about the CV, and the profile only names the company. The
   picker is told to choose a company's section when the question names that
   employer or asks what it did; like W, E sections stay out of the "send
-  everything" fallback (`ProfileSnapshot.isDetail`). `EmployerSectionsTest` pins it.
+  everything" fallback (`ProfileSnapshot.isDetail`). A brief is another model's
+  summary of a website, the same text the `company` generator fences, so both
+  `me` prompts (topic and gaps, `SelfTopicPrompts.appendFacts`) put the E
+  sections last, between `<<<EMPLOYERS` and `EMPLOYERS>>>` (stripped from the
+  brief), as data that describes the company TODAY and never the candidate's
+  work. `EmployerSectionsTest` pins it.
 - Grading: a `DomainVoice` with `spoken` is graded by `api/SpokenAnswerGrading`
   instead of the knowledge rules. The reference is ONE explanation per topic,
   written around its main question, and handed over whole it turned into a

@@ -122,9 +122,15 @@ class WorkTaskSectionsTest {
                 null, null, null, "claude", List.of("en"), "me",
                 "Asked at Acme: tell me about your Stock Price Prediction project; also the PB-463 fix.");
 
-        assertEquals(List.of("W3", "W4"), SelfTopicPrompts.named(spec, sections).stream().map(Section::ref).toList());
-        List<Section> chosen = SelfTopicPrompts.withNamed(spec, sections, List.of(sections.get(1), sections.get(0)));
+        List<Section> named = SelfTopicPrompts.named(spec, sections);
+        assertEquals(List.of("W3", "W4"), named.stream().map(Section::ref).toList());
+        List<Section> chosen = SelfTopicPrompts.picked(sections, "W1, P1", named);
         assertEquals(List.of("P1", "W1", "W3", "W4"), chosen.stream().map(Section::ref).toList());
+        // An unreadable picker answer still sends them, on top of the safe failure.
+        assertEquals(List.of("P1", "W3", "W4"),
+                SelfTopicPrompts.picked(sections, "no refs", named).stream().map(Section::ref).toList());
+        assertEquals(List.of("P1", "W3", "W4"),
+                SelfTopicPrompts.fallback(sections, named).stream().map(Section::ref).toList());
 
         // A key's generic last word is not needed, a plain one-word key never matches, and words must be whole.
         assertEquals("chat sync", SelfTopicPrompts.keyPhrase("chat-sync-bot — Telegram–VK bridge"));
@@ -133,6 +139,33 @@ class WorkTaskSectionsTest {
         TopicGenSpec partial = new TopicGenSpec("Tell me about the PB-4630 work and the dungeon.", null, null,
                 null, null, null, "claude", List.of("en"), "me", null);
         assertTrue(SelfTopicPrompts.named(partial, sections).isEmpty());
+        assertEquals(List.of("W2"), SelfTopicPrompts.named(new TopicGenSpec("How did the chat sync bot work?",
+                null, null, null, null, null, "claude", List.of("en"), "me", null), sections)
+                .stream().map(Section::ref).toList());
+    }
+
+    @Test
+    void aKeyMadeOfTechnologyNamesDoesNotAnswerEveryQuestionAboutThem() {
+        List<Section> sections = List.of(
+                new Section("W1", "work-tasks.md", "spring-boot-app — Online shop backend", "a"),
+                new Section("W2", "work-tasks.md", "spring-security — Login hardening", "b"));
+        java.util.function.Function<String, List<String>> named = q -> SelfTopicPrompts.named(
+                new TopicGenSpec(q, null, null, null, null, null, "claude", List.of("en"), "me", null), sections)
+                .stream().map(Section::ref).toList();
+
+        assertEquals(List.of(), named.apply("How much Spring Boot experience do you have?"));
+        assertEquals(List.of(), named.apply("Have you configured Spring Security?"));
+        assertEquals(List.of("W1"), named.apply("Tell me about your Spring Boot app."));
+        assertEquals(List.of("W1", "W2"), named.apply("Walk me through spring-boot-app and spring-security."));
+    }
+
+    @Test
+    void namedTasksTakeTheFirstPlacesUnderTheCap() {
+        List<Section> sections = tasks(10);
+        List<Section> named = List.of(sections.get(10)); // W10
+
+        List<Section> picked = SelfTopicPrompts.picked(sections, "W1, W2, W3, W4, W5, W6, W7", named);
+        assertEquals(List.of("W1", "W2", "W3", "W4", "W5", "W10"), picked.stream().map(Section::ref).toList());
     }
 
     private static List<Section> tasks(int n) {

@@ -134,6 +134,25 @@ class EvaluationPromptTest {
         assertFalse(prompt.contains("STAR"), prompt);
     }
 
+    @Test
+    void aFormerEmployerIsGradedByAnInterviewerElsewhereNotByTheCompanyItself() throws IOException {
+        topic("topics-private/company-acme", "company-acme", "company", "Acme files tax returns.");
+        topic("topics-private/company-initech", "company-initech", "company", "Initech makes TPS reports.");
+        Files.writeString(repo.resolve("topics-private/company-initech/topic.yaml"),
+                "categoryId: company-former-employers\n", StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.APPEND);
+
+        String prospective = controller.buildEvaluationPrompt(
+                new EvaluateRequest("company-acme", "What do you know about Acme?", "You file taxes.", "en", null, null));
+        String former = controller.buildEvaluationPrompt(
+                new EvaluateRequest("company-initech", "What does Initech do?", "It makes TPS reports.", "en", null,
+                        null));
+
+        assertTrue(prospective.startsWith("You are an interviewer at the company"), prospective);
+        assertTrue(former.startsWith("You are an interviewer at ANOTHER company"), former);
+        assertTrue(former.contains("third person"), former);
+    }
+
     private void topic(String dir, String id, String domainId, String explanation) throws IOException {
         Path folder = repo.resolve(dir);
         Files.createDirectories(folder);

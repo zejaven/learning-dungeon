@@ -196,7 +196,10 @@ private from GitHub only: the app shows it like any domain, the phone included.
   `me`. It does not use `prompts/add-topic.md` plus a DOMAIN block: it has its
   own contract, `prompts/add-self-topic.md`, and is a `startJob` because it
   must be able to end WITHOUT a topic. Steps: a read-only picker run sees the
-  profile's outline (`ProfileSnapshot.outline`, headings only) and names the
+  profile's outline (`ProfileSnapshot.outline`: headings only, plus one line of
+  each work task's technologies, details in parentheses dropped and cut at
+  `MAX_TECHNOLOGIES` — a heading says what was built, not in what, and a Python
+  question once missed the one project whose heading did not say Python) and names the
   sections the question needs, only those go into the prompt (an unreadable
   picker answer sends everything); the AI writes `topics-private/<id>/`, or
   `topics-private/.missing.md` when the facts are not enough, and then the task

@@ -162,7 +162,12 @@ public class ProfileSnapshot {
         return out;
     }
 
-    /** The outline a picker chooses from: refs and headings, never the content. */
+    /**
+     * The outline a picker chooses from: refs and headings, never the content — except a
+     * work task's technologies, one bounded line under its heading. A heading names what
+     * was built, not in what: "Web control panel for a modded Minecraft server" says
+     * nothing of Python, and a question about Python years once went without that project.
+     */
     public static String outline(List<Section> sections) {
         StringBuilder sb = new StringBuilder();
         String source = null;
@@ -172,8 +177,49 @@ public class ProfileSnapshot {
                 sb.append(source).append(":\n");
             }
             sb.append("  ").append(s.ref()).append(" — ").append(s.heading()).append("\n");
+            String tech = isWorkTask(s) ? technologies(s.text()) : "";
+            if (!tech.isEmpty()) {
+                sb.append("      technologies: ").append(tech).append("\n");
+            }
         }
         return sb.toString();
+    }
+
+    /** The technologies line of the outline is cut at a comma before this many characters. */
+    static final int MAX_TECHNOLOGIES = 200;
+
+    private static final Pattern TECHNOLOGIES = Pattern.compile("(?m)^#{3,6}\\s+Technologies\\s*$");
+
+    /**
+     * A work task's "Technologies" paragraph as one line for the outline: the names
+     * without their parenthesised details ("Spring (services, events)" → "Spring"), cut
+     * at a comma within {@link #MAX_TECHNOLOGIES}. Empty when the task has no such section.
+     */
+    static String technologies(String text) {
+        Matcher m = TECHNOLOGIES.matcher(text);
+        if (!m.find()) {
+            return "";
+        }
+        StringBuilder para = new StringBuilder();
+        for (String line : text.substring(m.end()).split("\n", -1)) {
+            String t = line.strip();
+            if (t.startsWith("#") || (t.isEmpty() && para.length() > 0)) {
+                break;
+            }
+            para.append(t).append(' ');
+        }
+        String flat = para.toString();
+        String prev;
+        do { // nested parentheses, innermost first
+            prev = flat;
+            flat = flat.replaceAll("\\s*\\([^()]*\\)", "");
+        } while (!flat.equals(prev));
+        flat = flat.replaceAll("\\s+", " ").replaceAll("\\s+([,;.])", "$1").strip();
+        if (flat.length() <= MAX_TECHNOLOGIES) {
+            return flat;
+        }
+        int cut = flat.lastIndexOf(',', MAX_TECHNOLOGIES);
+        return (cut > 0 ? flat.substring(0, cut) : flat.substring(0, MAX_TECHNOLOGIES)).strip() + ", …";
     }
 
     private static final Pattern H2_OR_H3 = Pattern.compile("^(##|###)\\s+(.+?)\\s*$");

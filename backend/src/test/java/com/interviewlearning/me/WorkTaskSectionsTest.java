@@ -168,6 +168,40 @@ class WorkTaskSectionsTest {
         assertEquals(List.of("W1", "W2", "W3", "W4", "W5", "W10"), picked.stream().map(Section::ref).toList());
     }
 
+    @Test
+    void theOutlineShowsEachTasksTechnologiesWithoutTheirDetails() {
+        String panel = """
+                personal project · 2025-09-23 – 2026-11-11
+
+                #### Architecture
+                A Flask app.
+
+                #### Technologies
+                Python 3.12, Flask (blueprints, Jinja (templates)), SQLite , RCON, Telegram Bot API.
+
+                #### Scale and difficulty
+                About 80 commits.
+                """;
+        List<Section> sections = List.of(
+                new Section("P1", "candidate-profile.md", "Personal summary", "Six years of Java."),
+                new Section("W1", "work-tasks.md", "venopolis-control-panel — Web control panel for a server", panel),
+                new Section("W2", "work-tasks.md", "PB-1 — a task without the section", "text"));
+
+        String outline = ProfileSnapshot.outline(sections);
+
+        assertTrue(outline.contains("W1 — venopolis-control-panel — Web control panel for a server\n"
+                + "      technologies: Python 3.12, Flask, SQLite, RCON, Telegram Bot API.\n"), outline);
+        assertTrue(outline.contains("W2 — PB-1 — a task without the section\n"), outline);
+        assertFalse(outline.contains("About 80 commits"), outline);
+        assertFalse(outline.contains("Six years"), outline);
+
+        // A long line is cut at a comma and says so.
+        String many = "#### Technologies\n" + "Library".repeat(1) + ", Lib".repeat(60) + "\n";
+        String cut = ProfileSnapshot.technologies(many);
+        assertTrue(cut.length() <= ProfileSnapshot.MAX_TECHNOLOGIES + 3, cut);
+        assertTrue(cut.endsWith(", Lib, …"), cut);
+    }
+
     private static List<Section> tasks(int n) {
         List<Section> sections = new ArrayList<>();
         sections.add(new Section("P1", "candidate-profile.md", "Personal summary", "Six years of Java."));

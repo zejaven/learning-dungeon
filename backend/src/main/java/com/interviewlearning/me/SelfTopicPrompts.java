@@ -40,7 +40,7 @@ final class SelfTopicPrompts {
                 .append("extra section only costs a few lines.\n")
                 .append("- Leave out what the question clearly does not touch.\n")
                 .append("- Sections whose ref starts with W are real work tasks the candidate did, each a ")
-                .append("full page. Choose only the ones this question is about (a technology, a kind of ")
+                .append("full page; the line under each lists its technologies. Choose only the ones this question is about (a technology, a kind of ")
                 .append("problem, a project it names or clearly needs an example of), at most ")
                 .append(MAX_WORK_TASKS).append(", the most needed first: when more are named, the ")
                 .append("first ones are kept. A project or task the question or its notes mention by name ")

@@ -1,0 +1,84 @@
+kind: final
+order: 3
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The gift card desk that loses track of money
+  ru: |-
+    Касса подарочных карт, которая теряет деньги
+statement:
+  en: |-
+    A gift card service has three operations, each meant to be all-or-nothing and each marked `@Transactional` for that:
+
+    - `POST /cards/transfer {"from","to","amountCents"}` moves money between two active cards (204).
+    - `POST /cards/{code}/close` pays out an active card's balance and marks it `CLOSED` (200, `{"payoutCents":...}`).
+    - `POST /cards/merge {"from","into"}` adds one card's balance to another and closes the first (204).
+
+    A missing card answers 404, a card that is not `ACTIVE` (for example `BLOCKED` by the fraud check) answers 409. Finance found three problems:
+
+    1. A transfer to a card that does not exist answers 404, and the source card is short by the amount. The same happens with a transfer to a blocked card, which answers 409.
+    2. Closing any card fails with a `NullPointerException` on `cards` inside `CardService.close`, although the repository is injected and `transfer` uses the same field without trouble.
+    3. Merging a blocked card into another answers 409, as it should, yet the target card's balance went up by the blocked card's balance, which is still on the blocked card too.
+
+    ```
+    ann 1000 ACTIVE, bob 500 ACTIVE, eve 400 BLOCKED
+    POST /cards/transfer {"from":"ann","to":"nobody","amountCents":300}  -> 404, ann: 700
+    POST /cards/merge {"from":"eve","into":"bob"}                         -> 409, bob: 900, eve: 400
+    ```
+
+    The tests call the controller through Spring MVC (`MockMvc`) over an H2 `gift_cards` table. The application is assembled from `GiftCard`, `GiftCardRepository`, `CardService`, `CardMerger` and `CardController`; `GiftCard`, the repository and `Cards` are fine as they are.
+
+    Fix the code so that every operation either completes or leaves every card as it was, and closing works. Keep the endpoints, their status codes and the public methods of `CardService` and `CardMerger`.
+  ru: |-
+    У сервиса подарочных карт три операции, каждая должна выполняться целиком или не выполняться вовсе, и для этого каждая помечена `@Transactional`:
+
+    - `POST /cards/transfer {"from","to","amountCents"}` переводит деньги между двумя активными картами (204).
+    - `POST /cards/{code}/close` выплачивает баланс активной карты и помечает её `CLOSED` (200, `{"payoutCents":...}`).
+    - `POST /cards/merge {"from","into"}` прибавляет баланс одной карты к другой и закрывает первую (204).
+
+    Несуществующая карта отвечает 404, карта не в статусе `ACTIVE` (например, `BLOCKED` антифрод-проверкой) — 409. Финансы нашли три проблемы:
+
+    1. Перевод на несуществующую карту отвечает 404, а на карте-источнике не хватает суммы перевода. То же самое с переводом на заблокированную карту, который отвечает 409.
+    2. Закрытие любой карты падает с `NullPointerException` на `cards` внутри `CardService.close`, хотя репозиторий внедрён и `transfer` без проблем пользуется тем же полем.
+    3. Слияние заблокированной карты с другой отвечает 409, как и должно, но баланс целевой карты вырос на баланс заблокированной, который при этом остался и на заблокированной.
+
+    ```
+    ann 1000 ACTIVE, bob 500 ACTIVE, eve 400 BLOCKED
+    POST /cards/transfer {"from":"ann","to":"nobody","amountCents":300}  -> 404, ann: 700
+    POST /cards/merge {"from":"eve","into":"bob"}                         -> 409, bob: 900, eve: 400
+    ```
+
+    Тесты вызывают контроллер через Spring MVC (`MockMvc`) поверх H2-таблицы `gift_cards`. Приложение собирается из `GiftCard`, `GiftCardRepository`, `CardService`, `CardMerger` и `CardController`; `GiftCard`, репозиторий и `Cards` менять не нужно.
+
+    Почини код так, чтобы каждая операция либо выполнялась полностью, либо оставляла все карты как были, а закрытие работало. Сохрани эндпоинты, их коды ответа и публичные методы `CardService` и `CardMerger`.
+hints:
+  - en: |-
+      All three methods carry `@Transactional`, and all three behave as if they did not. For each one, ask: does the call reach the method through the object Spring built around the bean, and can that object intercept this method?
+    ru: |-
+      На всех трёх методах стоит `@Transactional`, и все три ведут себя так, будто его нет. Для каждого спроси: доходит ли вызов до метода через объект, который Spring построил вокруг бина, и может ли этот объект перехватить именно этот метод?
+  - en: |-
+      `transfer` calls `move` on `this`, which skips the proxy. The proxy of a class without an interface is a CGLIB subclass: it cannot override a `final` method, so `close` runs on the proxy object itself, an instance created without the constructor, where `cards` is `null`. And the controller's `CardMerger` was made with `new`: it is not the container's bean, so nothing wraps it.
+    ru: |-
+      `transfer` вызывает `move` у `this`, а это мимо прокси. Прокси класса без интерфейса — CGLIB-подкласс: он не может переопределить `final`-метод, поэтому `close` выполняется на самом объекте прокси, созданном без конструктора, где `cards` равно `null`. А `CardMerger` в контроллере создан через `new`: это не бин контейнера, и его никто не оборачивает.
+  - en: |-
+      Put `@Transactional` on `transfer`, the method the controller calls (`move` may stay a plain helper); drop `final` from `close`; let the controller receive `CardMerger` in its constructor. Making `move` private while keeping the annotation on it changes nothing: a private method is not intercepted either.
+    ru: |-
+      Поставь `@Transactional` на `transfer` — метод, который вызывает контроллер (`move` может остаться обычным helper'ом); убери `final` у `close`; пусть контроллер получает `CardMerger` через конструктор. Сделать `move` приватным, оставив на нём аннотацию, ничего не даст: приватный метод тоже не перехватывается.
+debrief:
+  en: |-
+    `@Transactional` is read by the container, which registers a proxy in place of the bean; the proxy's interceptor opens the transaction, calls the target, and commits or rolls back at exit. Each operation here lost the proxy in a different way:
+
+    - **Self-invocation.** The controller called `transfer` through the proxy, but `transfer` had no annotation, and its call to `move` went to `this`, the raw target. Each `cards.save` committed in the repository's own transaction, so the debit stayed when the target lookup threw. The transaction boundary belongs on the method that is called from outside.
+    - **A `final` method under CGLIB.** `CardService` has no interface, so Spring proxies it with a generated subclass that overrides the public methods. A `final` method cannot be overridden: the call ran `close` on the proxy instance, which Spring creates without running the constructor, so its `cards` field was `null`. No error at startup, only a `NullPointerException` at runtime. With a non-`final` `close` the override delegates to the real bean, inside a transaction; the dirty check then writes the `CLOSED` status at commit.
+    - **No bean, no proxy.** `new CardMerger(cards)` in the controller produced a plain object. The container did build a proxied `CardMerger` bean, but nobody used it. Without a transaction `cards.save(target)` committed before `closeSource` refused the blocked card.
+
+    Rules worth naming in an interview: the proxy only sees calls that come through it (no `this.method()`, no `private`, no `final` with CGLIB, no `new`); a JDK dynamic proxy is used when the bean has an interface and intercepts only interface methods, CGLIB is the default in Spring Boot; and every fix is the same idea: put the proxy back into the call path, by annotating the entry point, injecting the bean, or calling through a self-reference.
+  ru: |-
+    `@Transactional` читает контейнер, который регистрирует вместо бина прокси; интерцептор прокси открывает транзакцию, вызывает target и при выходе коммитит или откатывает. Каждая операция здесь потеряла прокси по-своему:
+
+    - **Self-invocation.** Контроллер вызывал `transfer` через прокси, но на `transfer` не было аннотации, а его вызов `move` шёл к `this`, то есть к голому target. Каждый `cards.save` коммитился в собственной транзакции репозитория, поэтому списание оставалось, когда поиск целевой карты бросал исключение. Граница транзакции должна стоять на методе, который вызывают снаружи.
+    - **`final`-метод под CGLIB.** У `CardService` нет интерфейса, поэтому Spring проксирует его сгенерированным подклассом, который переопределяет публичные методы. `final`-метод переопределить нельзя: вызов выполнял `close` на экземпляре прокси, который Spring создаёт без запуска конструктора, и его поле `cards` было `null`. Никакой ошибки при старте, только `NullPointerException` во время работы. С не-`final` `close` переопределённый метод делегирует настоящему бину внутри транзакции; dirty checking записывает статус `CLOSED` при коммите.
+    - **Нет бина — нет прокси.** `new CardMerger(cards)` в контроллере дал обычный объект. Контейнер построил проксированный бин `CardMerger`, но им никто не пользовался. Без транзакции `cards.save(target)` коммитился раньше, чем `closeSource` отказывал заблокированной карте.
+
+    Правила, которые стоит назвать на собеседовании: прокси видит только вызовы, пришедшие через него (никаких `this.method()`, `private`, `final` при CGLIB, `new`); JDK dynamic proxy используется, когда у бина есть интерфейс, и перехватывает только методы интерфейса, CGLIB — вариант по умолчанию в Spring Boot; и любое исправление — одна и та же идея: вернуть прокси на путь вызова, аннотировав точку входа, внедрив бин или вызвав через ссылку на себя.

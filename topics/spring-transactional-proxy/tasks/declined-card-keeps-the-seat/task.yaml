@@ -1,0 +1,76 @@
+kind: practice
+order: 2
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The declined card that keeps the seat
+  ru: |-
+    Отклонённая карта, которая держит место
+statement:
+  en: |-
+    `POST /bookings` books one seat for a show: `BookingService.book` takes the seat, records the booking, mails a confirmation and charges the card, all in one `@Transactional` method. A customer may hold one booking per show (a unique key on `bookings`).
+
+    `PaymentGateway`, `CardDeclinedException` and `Mailer` come from the platform and are not in your file: `payments.charge(card, amountCents)` throws `CardDeclinedException` when the provider refuses the card, and `mailer.sendConfirmation(customer, showId)` sends an email that cannot be taken back.
+
+    Three complaints from the box office:
+
+    - A booking with a declined card answers 402, yet the seat stays taken and the booking row is there. Shows "sell out" with half the seats unpaid.
+    - Customers whose card was declined receive a "your seat is confirmed" email.
+    - A customer who pressed "Book" twice got 201 and then 409, and the database holds one booking, as it should, but they received two confirmations.
+
+    ```
+    POST /bookings {"showId":1,"customer":"ann","card":"declined"}  -> 402
+    seats_left 5 -> 4, bookings: 1 row, mail: "ann for show 1"
+    ```
+
+    The tests call the controller through Spring MVC (`MockMvc`) over H2 `shows` and `bookings` tables. The entities and repositories are fine as they are.
+
+    Fix `BookingService` and `BookingController` so that a paid booking answers 201, a declined card 402 and a sold-out show or a repeated booking 409; a request that does not end in 201 leaves seats and bookings as they were; and a confirmation is sent exactly once for every booking that is stored, and never for one that is not.
+  ru: |-
+    `POST /bookings` бронирует одно место на спектакль: `BookingService.book` занимает место, записывает бронь, отправляет письмо-подтверждение и списывает деньги с карты — всё в одном методе с `@Transactional`. У клиента может быть одна бронь на спектакль (уникальный ключ в `bookings`).
+
+    `PaymentGateway`, `CardDeclinedException` и `Mailer` даёт платформа, в твоём файле их нет: `payments.charge(card, amountCents)` бросает `CardDeclinedException`, когда провайдер отклоняет карту, а `mailer.sendConfirmation(customer, showId)` отправляет письмо, которое нельзя забрать назад.
+
+    Три жалобы от кассы:
+
+    - Бронь с отклонённой картой отвечает 402, но место остаётся занятым и строка брони на месте. Спектакли «распроданы», а половина мест не оплачена.
+    - Клиенты с отклонённой картой получают письмо «ваше место подтверждено».
+    - Клиент, нажавший «Забронировать» дважды, получил 201, затем 409, и в базе одна бронь, как и должно быть, но подтверждений пришло два.
+
+    ```
+    POST /bookings {"showId":1,"customer":"ann","card":"declined"}  -> 402
+    seats_left 5 -> 4, bookings: 1 строка, письмо: "ann for show 1"
+    ```
+
+    Тесты вызывают контроллер через Spring MVC (`MockMvc`) поверх H2-таблиц `shows` и `bookings`. Сущности и репозитории менять не нужно.
+
+    Почини `BookingService` и `BookingController` так, чтобы оплаченная бронь отвечала 201, отклонённая карта — 402, а распроданный спектакль или повторная бронь — 409; запрос, который не закончился 201, оставлял места и брони как были; а подтверждение уходило ровно один раз на каждую сохранённую бронь и никогда — на несохранённую.
+hints:
+  - en: |-
+      `book` is `@Transactional` and the charge fails inside it. What does the code around the method see when `book` returns: an exception, or an ordinary value?
+    ru: |-
+      `book` помечен `@Transactional`, и списание падает внутри него. Что видит код вокруг метода, когда `book` завершается: исключение или обычное значение?
+  - en: |-
+      The proxy decides at method exit: a normal return commits, a runtime exception that leaves the method rolls back. A caught exception is invisible to it. And "stored" means committed, which also happens at exit: the repeated booking passes every line of `book` and fails only when the proxy commits and the unique key is checked.
+    ru: |-
+      Прокси решает при выходе из метода: обычный возврат — коммит, runtime-исключение, покинувшее метод, — откат. Пойманное исключение для него невидимо. А «сохранено» значит «закоммичено», что тоже происходит при выходе: повторная бронь проходит каждую строку `book` и падает, только когда прокси коммитит и проверяется уникальный ключ.
+  - en: |-
+      Let `CardDeclinedException` (and a sold-out exception) leave `book`, and map them to 402 and 409 in the controller with `@ExceptionHandler`. Send the mail after `service.book(...)` has returned, in the controller. Moving the mail after the charge but still inside `book` fixes the declined card and still mails the double click.
+    ru: |-
+      Пусть `CardDeclinedException` (и исключение «мест нет») покидает `book`, а в контроллере `@ExceptionHandler` превращает их в 402 и 409. Письмо отправляй после того, как `service.book(...)` вернулся, в контроллере. Если перенести письмо после списания, но оставить внутри `book`, отклонённая карта починится, а двойное нажатие всё равно получит два письма.
+debrief:
+  en: |-
+    The transaction interceptor wraps the method: it opens the transaction, calls the body, and decides when the body ends. A normal return commits; a runtime exception (or `Error`) leaving the method rolls back. The decision is made from the outside, so it can only use what comes out.
+
+    - **The swallowed exception.** `book` caught `CardDeclinedException` and returned `DECLINED`. To the proxy that is a successful call, so it committed the taken seat and the booking. The exception has to leave the `@Transactional` method; the controller turns it into 402 afterwards. (Where a method must return a value instead, `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()` is the explicit form, but it is easy to forget on the next branch.)
+    - **The side effect before the commit.** Inside the method nothing is durable yet. The mail went out before the charge, so a declined card got it; moving it after the charge is not enough, because the commit itself can still fail. Hibernate writes the booking at flush, which happens at commit, so the second click passed the whole body, mailed, and only then hit the unique key: the proxy rolled back and the controller answered 409 to a customer who already had the email. Anything that cannot be rolled back (mail, messages to another system, HTTP calls) goes after the transaction has committed: after the call returns, or in a `TransactionSynchronization.afterCommit` / `@TransactionalEventListener(phase = AFTER_COMMIT)`.
+
+    In an interview: "The proxy commits or rolls back at method exit, based on whether an exception left the method. A caught exception means commit. And since the commit happens at exit, constraint violations can surface only there, so non-transactional side effects belong after the commit."
+  ru: |-
+    Транзакционный интерцептор оборачивает метод: открывает транзакцию, вызывает тело и решает, когда тело закончилось. Обычный возврат — коммит; runtime-исключение (или `Error`), покинувшее метод, — откат. Решение принимается снаружи, поэтому учитывает только то, что вышло наружу.
+
+    - **Проглоченное исключение.** `book` ловил `CardDeclinedException` и возвращал `DECLINED`. Для прокси это успешный вызов, и он закоммитил занятое место и бронь. Исключение должно покинуть метод с `@Transactional`; в 402 его потом превращает контроллер. (Если метод обязан вернуть значение, явная форма — `TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()`, но её легко забыть в следующей ветке.)
+    - **Побочный эффект до коммита.** Внутри метода ещё ничего не зафиксировано. Письмо уходило до списания, поэтому его получала и отклонённая карта; перенести его после списания мало, потому что упасть может и сам коммит. Hibernate записывает бронь при flush, а flush происходит при коммите, так что второй клик проходил всё тело, отправлял письмо и только потом натыкался на уникальный ключ: прокси откатывал, и контроллер отвечал 409 клиенту, у которого письмо уже было. Всё, что нельзя откатить (письма, сообщения в другую систему, HTTP-вызовы), идёт после коммита: после возврата из вызова или в `TransactionSynchronization.afterCommit` / `@TransactionalEventListener(phase = AFTER_COMMIT)`.
+
+    На собеседовании: «Прокси коммитит или откатывает при выходе из метода, в зависимости от того, вышло ли из него исключение. Пойманное исключение — значит коммит. А раз коммит происходит при выходе, нарушения ограничений могут проявиться только там, поэтому нетранзакционные побочные эффекты — после коммита».

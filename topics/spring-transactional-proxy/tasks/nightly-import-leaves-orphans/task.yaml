@@ -1,0 +1,76 @@
+kind: practice
+order: 1
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The nightly import that leaves orphans
+  ru: |-
+    Ночной импорт, который оставляет сирот
+statement:
+  en: |-
+    A partner sends a CSV of customers every night. `ImportService.importAll` stores each row as a `customers` row plus its `addresses` row; a broken row is counted as failed and skipped, the rest of the file goes on. `importOne` carries `@Transactional` so that a row is stored completely or not at all.
+
+    Support keeps finding customers with no address. Every one of them came from a row whose city was empty, and the operator's report counted that row as failed:
+
+    ```
+    importAll([ann, dan (no city), bob])   -> imported 2, failed 1
+    select count(*) from customers         -> 3
+    select count(*) from addresses         -> 2
+    ```
+
+    The tests call `importAll` on the `ImportService` bean, wired by Spring with Spring Data JPA over H2. The application is assembled from exactly the classes in the file: `Customer`, `Address`, the two repositories and `ImportService`, so a new class would not be registered. The entities and repositories are fine as they are.
+
+    Fix `ImportService` so that a failed row leaves nothing behind, the good rows of the same file are still stored (a broken row anywhere in the file, a repeated email included), and the report stays correct.
+  ru: |-
+    Партнёр каждую ночь присылает CSV с клиентами. `ImportService.importAll` сохраняет каждую строку как строку `customers` плюс её строку `addresses`; сломанная строка считается неудачной и пропускается, остальной файл импортируется дальше. На `importOne` стоит `@Transactional`, чтобы строка сохранялась целиком или не сохранялась вовсе.
+
+    Поддержка постоянно находит клиентов без адреса. Все они пришли из строк с пустым городом, и отчёт оператора посчитал такую строку неудачной:
+
+    ```
+    importAll([ann, dan (без города), bob])   -> imported 2, failed 1
+    select count(*) from customers            -> 3
+    select count(*) from addresses            -> 2
+    ```
+
+    Тесты вызывают `importAll` у бина `ImportService`, который Spring собирает со Spring Data JPA поверх H2. Приложение собирается ровно из классов этого файла: `Customer`, `Address`, два репозитория и `ImportService`, так что новый класс зарегистрирован не будет. Сущности и репозитории менять не нужно.
+
+    Почини `ImportService` так, чтобы неудачная строка ничего после себя не оставляла, хорошие строки того же файла всё равно сохранялись (где бы в файле ни стояла сломанная строка, включая повторный email), а отчёт оставался верным.
+hints:
+  - en: |-
+      `@Transactional` is on `importOne`. Through what object is `importOne` called, and is anything there to open a transaction?
+    ru: |-
+      `@Transactional` стоит на `importOne`. Через какой объект вызывается `importOne`, и есть ли там кто-то, кто откроет транзакцию?
+  - en: |-
+      The transaction is opened by the proxy Spring puts in front of the bean, and only for calls that come in through it. `importOne(row)` inside the class is `this.importOne(row)`: the plain object, no proxy, so each `save` commits on its own. A `private` method cannot be intercepted at all: the CGLIB subclass cannot override it.
+    ru: |-
+      Транзакцию открывает прокси, который Spring ставит перед бином, и только для вызовов, пришедших через него. `importOne(row)` внутри класса — это `this.importOne(row)`: голый объект без прокси, поэтому каждый `save` коммитится сам по себе. `private`-метод вообще нельзя перехватить: CGLIB-подкласс не может его переопределить.
+  - en: |-
+      Call `importOne` through the bean the container hands out, for example an injected `ObjectProvider<ImportService>` (or a `@Lazy` self-reference), and make it `public`. A self-call to a still-private method runs on the proxy object itself, whose fields are empty. Putting `@Transactional` on `importAll` instead makes the whole file one transaction: the catch keeps the orphan, and a repeated email dooms every row.
+    ru: |-
+      Вызывай `importOne` через бин, который выдаёт контейнер, например через внедрённый `ObjectProvider<ImportService>` (или `@Lazy`-ссылку на себя), и сделай его `public`. Вызов через себя по-прежнему приватного метода выполняется на самом объекте прокси, у которого поля пустые. А `@Transactional` на `importAll` превращает весь файл в одну транзакцию: catch сохраняет сироту, а повторный email губит все строки.
+debrief:
+  en: |-
+    `@Transactional` does nothing by itself. At startup Spring wraps the bean in a proxy, and the proxy's interceptor opens the transaction, calls the real method, and commits or rolls back when it returns. Only calls that pass through the proxy get that.
+
+    The starter missed it twice. `importAll` called `importOne` on `this`, the raw target, so the proxy never saw the call; and `importOne` was `private`, which a CGLIB proxy (a generated subclass) cannot override anyway. With no transaction around the row, `customers.save` ran in the repository's own short transaction and committed, the missing city threw afterwards, and there was nothing left to roll back.
+
+    The fix puts the proxy back into the call path: `self.getObject().importOne(row)` goes through the container's bean, and a `public` `importOne` can be intercepted. Each row is now its own transaction; the exception leaves `importOne`, the proxy rolls the row back, and only then does `importAll` catch it and count it.
+
+    The two tempting half fixes:
+    - Self-call with `importOne` still `private`: the call reaches the proxy object, which is a subclass instance created without running the constructor. The private method runs on it with `customers == null`, and every row fails.
+    - `@Transactional` on `importAll`: one transaction for the whole file. The exception from `this.importOne` is caught inside, so the proxy sees a normal return and commits the orphan. And when a repository call fails (the repeated email), the repository's proxy marks the shared transaction rollback-only: the commit becomes `UnexpectedRollbackException` and the good rows are lost too.
+
+    In an interview: "A transaction boundary must be crossed from outside. Self-invocation and private methods bypass the proxy; the fix is to call through the bean (another bean, a self-reference, `AopContext.currentProxy()`), and the exception has to leave the transactional method for a rollback."
+  ru: |-
+    `@Transactional` сам по себе ничего не делает. При старте Spring оборачивает бин в прокси, и интерцептор прокси открывает транзакцию, вызывает настоящий метод и при выходе из него коммитит или откатывает. Это достаётся только вызовам, прошедшим через прокси.
+
+    Стартовый код промахнулся дважды. `importAll` вызывал `importOne` у `this`, то есть у голого target, и прокси вызова не видел; а `importOne` был `private`, а такой метод CGLIB-прокси (сгенерированный подкласс) переопределить и не может. Без транзакции вокруг строки `customers.save` выполнялся в собственной короткой транзакции репозитория и коммитился, отсутствующий город бросал исключение уже после, и откатывать было нечего.
+
+    Исправление возвращает прокси на путь вызова: `self.getObject().importOne(row)` идёт через бин контейнера, а `public`-метод `importOne` можно перехватить. Каждая строка теперь — своя транзакция; исключение выходит из `importOne`, прокси откатывает строку, и только потом `importAll` его ловит и считает.
+
+    Два соблазнительных полуисправления:
+    - Вызов через себя при всё ещё `private` `importOne`: вызов попадает на объект прокси — экземпляр подкласса, созданный без запуска конструктора. Приватный метод выполняется на нём с `customers == null`, и все строки падают.
+    - `@Transactional` на `importAll`: одна транзакция на весь файл. Исключение из `this.importOne` ловится внутри, прокси видит нормальный возврат и коммитит сироту. А когда падает вызов репозитория (повторный email), прокси репозитория помечает общую транзакцию rollback-only: коммит превращается в `UnexpectedRollbackException`, и пропадают и хорошие строки.
+
+    На собеседовании: «Границу транзакции надо пересекать снаружи. Self-invocation и private-методы обходят прокси; исправление — вызывать через бин (другой бин, ссылка на себя, `AopContext.currentProxy()`), а для отката исключение должно выйти из транзакционного метода».

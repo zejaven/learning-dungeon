@@ -1,0 +1,74 @@
+kind: practice
+order: 1
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The transfer that happens halfway
+  ru: |-
+    Перевод, который проходит наполовину
+statement:
+  en: |-
+    A small payments service moves money between accounts. `Posting.move` debits one account and credits the other and is marked `@Transactional`, so a transfer is supposed to happen completely or not at all. `TransferMetrics` counts completed transfers for `GET /metrics/transfers`, which monitoring polls.
+
+    All classes are registered in the application context. Two incidents came in from production:
+
+    - A transfer to an account that had been closed answered 404, as it should, but the sender's balance had already dropped by the amount. The money is gone: debited from one account, credited to none.
+    - `GET /metrics/transfers` says `0` while the database shows hundreds of completed transfers. The dashboard alert "no transfers in the last hour" fires all day.
+
+    ```
+    POST /transfers {"from":1,"to":99,"amountCents":300}   -> 404
+    account 1: 1000 before, 700 after
+    ```
+
+    The tests call the controller through Spring MVC (`MockMvc`) over an H2 `accounts` table; `Account`, `AccountRepository`, `Posting`, `TransferMetrics` and `TransferController` are fine as they are.
+
+    Fix `TransferService` so that a failed transfer leaves every balance as it was and the metrics endpoint counts every completed transfer (and only those).
+  ru: |-
+    Небольшой платёжный сервис переводит деньги между счетами. `Posting.move` списывает с одного счёта и зачисляет на другой и помечен `@Transactional`, так что перевод должен проходить целиком или не проходить вовсе. `TransferMetrics` считает завершённые переводы для `GET /metrics/transfers`, который опрашивает мониторинг.
+
+    Все классы зарегистрированы в контексте приложения. Из продакшена пришли два инцидента:
+
+    - Перевод на закрытый счёт ответил 404, как и должен, но баланс отправителя уже уменьшился на сумму перевода. Деньги пропали: списаны с одного счёта и никуда не зачислены.
+    - `GET /metrics/transfers` показывает `0`, хотя в базе сотни завершённых переводов. Алерт дашборда «за последний час нет переводов» горит весь день.
+
+    ```
+    POST /transfers {"from":1,"to":99,"amountCents":300}   -> 404
+    счёт 1: 1000 до, 700 после
+    ```
+
+    Тесты вызывают контроллер через Spring MVC (`MockMvc`) поверх H2-таблицы `accounts`; `Account`, `AccountRepository`, `Posting`, `TransferMetrics` и `TransferController` менять не нужно.
+
+    Почини `TransferService` так, чтобы неудачный перевод оставлял все балансы как были, а эндпоинт метрик считал каждый завершённый перевод (и только их).
+hints:
+  - en: |-
+      `@Transactional` is on `move`, and `TransferMetrics` does count. So who calls `move`, and which `TransferMetrics` does the controller read?
+    ru: |-
+      `@Transactional` стоит на `move`, и `TransferMetrics` действительно считает. Тогда кто вызывает `move` и какой именно `TransferMetrics` читает контроллер?
+  - en: |-
+      An annotation does nothing by itself: the container reads it and wraps the bean it manages in a proxy that opens the transaction. A `Posting` made with `new` is a plain Java object — no proxy, so every `save` commits on its own. The same goes for a `TransferMetrics` made with `new`: it is a second counter nobody reads.
+    ru: |-
+      Аннотация сама по себе ничего не делает: контейнер читает её и оборачивает управляемый им бин в прокси, который открывает транзакцию. `Posting`, созданный через `new`, — обычный Java-объект без прокси, поэтому каждый `save` коммитится сам по себе. С `TransferMetrics` через `new` то же самое: это второй счётчик, который никто не читает.
+  - en: |-
+      Let `TransferService` declare both collaborators in its constructor (`Posting posting, TransferMetrics metrics`) instead of building them. Injecting only one of them fixes only one incident.
+    ru: |-
+      Пусть `TransferService` объявит оба collaborator'а в конструкторе (`Posting posting, TransferMetrics metrics`) вместо того, чтобы создавать их. Если внедрить только один, починится только один инцидент.
+debrief:
+  en: |-
+    `TransferService` took its repository from the container but assembled the rest itself. Both objects it built with `new` were ordinary Java objects, not beans:
+
+    - **No proxy, no transaction.** `@Transactional` works because the container wraps the `Posting` bean in a proxy that opens a transaction before `move` and rolls it back on a runtime exception. The `new Posting(accounts)` had no proxy, so each `accounts.save` ran in the repository's own short transaction: the debit committed, then the missing account threw, and there was nothing left to roll back.
+    - **A second instance.** `TransferMetrics` is a singleton bean: one shared instance for the whole context. `new TransferMetrics()` made another one, private to the service. The service counted into it, the controller read the container's one, which stayed at 0.
+
+    The fix is Dependency Injection: the class declares what it needs in its constructor and the container supplies the beans it manages, with their proxies, scope and lifecycle. Constructor injection also makes the dependencies visible and `final`, and lets a plain unit test pass fakes.
+
+    In an interview: "A bean is an object the container created and manages. An object made with `new` inside a method is just an object: `@Transactional`, `@Async`, `@Cacheable` do nothing on it, and if the class is a singleton bean you now have two instances. IoC means the class declares its collaborators instead of creating them."
+  ru: |-
+    `TransferService` взял репозиторий из контейнера, а всё остальное собрал сам. Оба объекта, созданные через `new`, были обычными Java-объектами, а не бинами:
+
+    - **Нет прокси — нет транзакции.** `@Transactional` работает потому, что контейнер оборачивает бин `Posting` в прокси, который открывает транзакцию перед `move` и откатывает её при runtime-исключении. У `new Posting(accounts)` прокси не было, и каждый `accounts.save` выполнялся в собственной короткой транзакции репозитория: списание закоммитилось, затем отсутствующий счёт бросил исключение, и откатывать было уже нечего.
+    - **Второй экземпляр.** `TransferMetrics` — singleton-бин: один общий экземпляр на весь контекст. `new TransferMetrics()` создал ещё один, личный для сервиса. Сервис считал в него, а контроллер читал контейнерный, который оставался на 0.
+
+    Исправление — Dependency Injection: класс объявляет в конструкторе, что ему нужно, а контейнер передаёт управляемые им бины вместе с их прокси, scope и жизненным циклом. Внедрение через конструктор к тому же делает зависимости явными и `final` и позволяет обычному unit-тесту передать заглушки.
+
+    На собеседовании: «Бин — это объект, который создал и которым управляет контейнер. Объект, созданный через `new` внутри метода, — просто объект: `@Transactional`, `@Async`, `@Cacheable` на нём ничего не делают, а если класс — singleton-бин, экземпляров теперь два. IoC значит, что класс объявляет свои зависимости, а не создаёт их».

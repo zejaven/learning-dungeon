@@ -1,0 +1,78 @@
+kind: final
+order: 2
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The shipping quote desk
+  ru: |-
+    Стойка расчёта доставки
+statement:
+  en: |-
+    `QuoteService` prices a parcel: the rate for the chosen speed by weight, a weekend surcharge of 3.00 on express shipments, then the customer's coupon. Standard is 5.00 + 1.00 per kg, express is 12.00 + 2.00 per kg. All the classes are beans of one application context, as they would be in a Spring Boot app. The context also holds a `java.time.Clock` bean: production uses the system clock, staging pins it to a chosen date.
+
+    Support has collected these complaints:
+
+    1. Every express quote comes out at the standard price. `QuoteService` clearly asks for a `standardRate` and an `expressRate`.
+    2. QA rehearses the weekend surcharge in staging with the clock pinned to a Saturday, and gets no surcharge; on a Wednesday in staging the surcharge appears when the real calendar says it is a weekend.
+    3. A customer without a coupon got 10% off, right after another customer had used `WELCOME10`.
+    4. A customer who typed a coupon code that does not exist also got a discount, the one the previous customer had.
+
+    ```
+    POST /quotes {"weightKg":2,"speed":"STANDARD","coupon":"WELCOME10"}  -> {"priceCents":630}
+    POST /quotes {"weightKg":2,"speed":"STANDARD"}                       -> {"priceCents":630}   expected 700
+    POST /quotes {"weightKg":2,"speed":"EXPRESS"}    (a Wednesday)       -> {"priceCents":630}   expected 1600
+    ```
+
+    Return labels (`GET /return-labels/price`) are priced correctly today and must stay at the standard rate. The tests run the classes in a container through `MockMvc` and set the `Clock` bean to the date of each case.
+
+    Fix the code so that every quote depends only on its own request and the application's clock, with each speed priced at its own rate.
+  ru: |-
+    `QuoteService` считает стоимость посылки: тариф выбранной скорости по весу, надбавку 3.00 за выходные на экспресс-доставку, затем купон покупателя. Стандарт — 5.00 + 1.00 за кг, экспресс — 12.00 + 2.00 за кг. Все классы — бины одного контекста приложения, как в приложении на Spring Boot. В контексте также есть бин `java.time.Clock`: в продакшене это системные часы, на стейджинге они зафиксированы на выбранной дате.
+
+    Поддержка собрала жалобы:
+
+    1. Любая экспресс-доставка считается по стандартной цене. При этом `QuoteService` явно просит `standardRate` и `expressRate`.
+    2. QA проверяет надбавку за выходные на стейджинге с часами, зафиксированными на субботе, и надбавки нет; а в среду на стейджинге надбавка появляется, если по реальному календарю выходной.
+    3. Покупатель без купона получил скидку 10% сразу после того, как другой покупатель применил `WELCOME10`.
+    4. Покупатель, который ввёл несуществующий код купона, тоже получил скидку — ту, что была у предыдущего покупателя.
+
+    ```
+    POST /quotes {"weightKg":2,"speed":"STANDARD","coupon":"WELCOME10"}  -> {"priceCents":630}
+    POST /quotes {"weightKg":2,"speed":"STANDARD"}                       -> {"priceCents":630}   ожидалось 700
+    POST /quotes {"weightKg":2,"speed":"EXPRESS"}    (среда)             -> {"priceCents":630}   ожидалось 1600
+    ```
+
+    Обратные этикетки (`GET /return-labels/price`) сейчас считаются правильно и должны остаться по стандартному тарифу. Тесты запускают классы в контейнере через `MockMvc` и выставляют бин `Clock` на дату каждого случая.
+
+    Почини код так, чтобы каждый расчёт зависел только от своего запроса и часов приложения, а каждая скорость считалась по своему тарифу.
+hints:
+  - en: |-
+      Three questions, one per area. With two beans of type `ShippingRate`, how does the container decide what goes into each constructor parameter, and what does `StandardRate` carry that `ExpressRate` does not? Where does `QuoteService` get today's date from? How many `QuoteService` instances serve all the customers?
+    ru: |-
+      Три вопроса, по одному на область. Когда бинов типа `ShippingRate` два, как контейнер решает, что передать в каждый параметр конструктора, и что есть у `StandardRate`, чего нет у `ExpressRate`? Откуда `QuoteService` берёт сегодняшнюю дату? Сколько экземпляров `QuoteService` обслуживает всех покупателей?
+  - en: |-
+      Spring resolves by type first. With several candidates, a `@Primary` bean wins before the parameter name is even looked at, so both parameters get `StandardRate`. `LocalDate.now()` reads the system clock, not the `Clock` bean: the class creates its dependency instead of declaring it. And `QuoteService` is a singleton, so `percentOff` is shared by every request and survives from one to the next.
+    ru: |-
+      Spring ищет кандидатов сначала по типу. Если их несколько, бин с `@Primary` побеждает ещё до того, как дело дойдёт до имени параметра, поэтому оба параметра получают `StandardRate`. `LocalDate.now()` читает системные часы, а не бин `Clock`: класс создаёт свою зависимость вместо того, чтобы её объявить. А `QuoteService` — singleton, так что `percentOff` общий для всех запросов и переживает переход от одного к другому.
+  - en: |-
+      Name the bean you want with `@Qualifier("expressRate")` (and `@Qualifier("standardRate")`) on the constructor parameters, or ask for the concrete types. Removing `@Primary` breaks `ReturnLabelService`, and moving it to `ExpressRate` makes standard quotes and return labels expensive. Take a `Clock` in the constructor and use `LocalDate.now(clock)`. Make the discount a local variable: resetting the field to 0 only when there is no coupon still lets an unknown code inherit the previous discount.
+    ru: |-
+      Назови нужный бин через `@Qualifier("expressRate")` (и `@Qualifier("standardRate")`) на параметрах конструктора или попроси конкретные типы. Если убрать `@Primary`, сломается `ReturnLabelService`, а если перенести его на `ExpressRate`, подорожают стандартные расчёты и обратные этикетки. Прими `Clock` в конструкторе и используй `LocalDate.now(clock)`. Сделай скидку локальной переменной: обнуление поля только при отсутствии купона всё равно даёт неизвестному коду унаследовать прошлую скидку.
+debrief:
+  en: |-
+    Three rules of the container, one per group of complaints:
+
+    - **How a dependency is chosen.** Spring resolves an injection point by type. One candidate is injected directly. With several, it looks for a `@Primary` bean, then for `@Priority`, and only then falls back to matching the parameter or field name against bean names. `@Primary` on `StandardRate` was added so that `ReturnLabelService`, which needs "a rate", would start; it also silently won over the names `standardRate` and `expressRate`. Field injection by the same names does not change that. `@Qualifier` (or injecting the concrete type) states the choice explicitly and takes precedence over `@Primary`.
+    - **Declare, do not create.** `LocalDate.now()` builds its own clock from the system. That is the class taking control the container should have: the `Clock` bean existed, but nothing asked for it, so staging and tests could not move time. Taking `Clock` through the constructor is IoC in one line, and it is also what makes the class testable with a fixed clock and no container at all.
+    - **Singleton is a scope, not isolation.** There is one `QuoteService` for the whole application, so an instance field is state shared by every request (and every thread). The coupon of one customer stayed in `percentOff` for the next. The half fix, resetting the field when there is no coupon, misses the unknown code, and under concurrent requests it is still a race. Per-request data belongs in local variables or the request itself; a stateless singleton has only its injected collaborators as fields.
+
+    In an interview: "Spring injects by type; with several candidates `@Primary` decides before the parameter name does, so I use `@Qualifier` where the choice matters. I inject what I depend on, the clock included. And singleton beans must be stateless: singleton is one shared instance, not a thread-safety or per-request guarantee."
+  ru: |-
+    Три правила контейнера, по одному на группу жалоб:
+
+    - **Как выбирается зависимость.** Spring разрешает точку внедрения по типу. Если кандидат один, внедряется он. Если несколько — ищется бин с `@Primary`, затем `@Priority`, и только потом имя параметра или поля сравнивается с именами бинов. `@Primary` на `StandardRate` поставили, чтобы стартовал `ReturnLabelService`, которому нужен «какой-нибудь тариф»; заодно он молча победил имена `standardRate` и `expressRate`. Внедрение в поля с теми же именами этого не меняет. `@Qualifier` (или внедрение конкретного типа) явно указывает выбор и важнее `@Primary`.
+    - **Объявлять, а не создавать.** `LocalDate.now()` строит собственные часы из системных. Это класс забирает управление, которое должно быть у контейнера: бин `Clock` существовал, но его никто не запрашивал, поэтому ни стейджинг, ни тесты не могли сдвинуть время. Принять `Clock` в конструкторе — это IoC в одну строку, и именно это делает класс тестируемым с фиксированными часами вообще без контейнера.
+    - **Singleton — это scope, а не изоляция.** `QuoteService` один на всё приложение, поэтому поле экземпляра — это состояние, общее для всех запросов (и всех потоков). Купон одного покупателя остался в `percentOff` для следующего. Полуисправление — обнулять поле, когда купона нет, — пропускает неизвестный код, а при параллельных запросах всё равно остаётся гонкой. Данные запроса живут в локальных переменных или в самом запросе; у stateless singleton полями остаются только внедрённые зависимости.
+
+    На собеседовании: «Spring внедряет по типу; при нескольких кандидатах `@Primary` решает раньше, чем имя параметра, поэтому там, где выбор важен, я ставлю `@Qualifier`. Всё, от чего зависит класс, включая часы, я внедряю. А singleton-бины должны быть без состояния: singleton — это один общий экземпляр, а не гарантия потокобезопасности или изоляции запросов».

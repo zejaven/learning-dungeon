@@ -1,0 +1,84 @@
+kind: final
+order: 2
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The on-call roster that loses its doctors
+  ru: |-
+    Дежурный график, который теряет врачей
+statement:
+  en: |-
+    `RosterService` runs a hospital's on-call roster on Spring Data JPA, with the default isolation level. Every method checks its rule before it writes, and every method calls a slow remote service (the pager, the staff directory) on the way. In testing, one request at a time, it is correct. In production the head nurse reports:
+
+    1. The night shift has two doctors and the rule says one must always stay on duty. Both asked to go off duty at the same moment; both were let go, and the night shift was left with nobody.
+    2. A doctor logged 2 h of overtime and, from another device, 3 h more at the same moment. Both requests succeeded, but the week shows 2 h.
+    3. Overtime is capped at 8 h a week. A doctor with 4 h logged 3 h twice at the same moment; both entries were accepted, yet the week shows 7 h: one entry vanished, and the other should have been refused.
+    4. The night report listed Dr. Adams and Dr. Brown on duty with 6 h of overtime. There was never a moment like that: Brown logged 2 h and went off duty while the report was being built, so it was either Adams and Brown with 4 h, or Adams alone with 6 h.
+
+    ```java
+    // night shift: adams (4 h) and brown (0 h), both on duty
+    roster.goOffDuty(1);   // while it pages, roster.goOffDuty(2) arrives as another request
+    // expected: one of them succeeds, the other is refused, 1 doctor on duty
+    // actual:   both succeed, 0 doctors on duty
+    ```
+
+    The tests start real concurrent transactions: while one request is talking to the pager or the directory, another one arrives on its own thread and commits (or waits, if it has to). They run on H2, not PostgreSQL. H2's `READ COMMITTED` and `REPEATABLE READ` behave like PostgreSQL's in everything the tests check, including the SQLSTATE `40001` refusal, but its `SERIALIZABLE` does not run PostgreSQL's conflict detection (SSI), so a fix must not rely on it.
+
+    Fix `RosterService` and `DoctorRepository` so that all four hold: the roster rule survives simultaneous requests, no overtime entry is lost, the cap holds without refusing entries that fit, and the report shows the roster as it was at one moment. A request that can be served must succeed on its first try: the tests do not retry. Keep the public methods of `RosterService` and the classes' names.
+  ru: |-
+    `RosterService` ведёт график дежурств больницы на Spring Data JPA с уровнем изоляции по умолчанию. Каждый метод проверяет своё правило перед записью и по пути вызывает медленный удалённый сервис (пейджер, справочник сотрудников). При тестировании по одному запросу всё верно. В работе старшая медсестра сообщает:
+
+    1. В ночной смене два врача, и правило требует, чтобы хотя бы один всегда оставался на дежурстве. Оба попросились уйти в один момент; отпустили обоих, и ночная смена осталась без врачей.
+    2. Врач записал 2 ч переработки и в тот же момент с другого устройства ещё 3 ч. Оба запроса прошли успешно, но за неделю видно 2 ч.
+    3. Переработка ограничена 8 ч в неделю. Врач с 4 ч дважды в один момент записал по 3 ч; обе записи приняты, но за неделю видно 7 ч: одна запись пропала, а другой следовало отказать.
+    4. Ночной отчёт показал на дежурстве доктора Адамса и доктора Брауна и 6 ч переработки. Такого момента не было: Браун записал 2 ч и ушёл с дежурства, пока отчёт собирался, так что было либо Адамс и Браун с 4 ч, либо один Адамс с 6 ч.
+
+    ```java
+    // ночная смена: adams (4 ч) и brown (0 ч), оба на дежурстве
+    roster.goOffDuty(1);   // пока он вызывает пейджер, приходит другой запрос roster.goOffDuty(2)
+    // ожидалось: один уходит, другому отказано, на дежурстве 1 врач
+    // получили:  уходят оба, на дежурстве 0 врачей
+    ```
+
+    Тесты запускают настоящие параллельные транзакции: пока один запрос общается с пейджером или справочником, другой приходит в своём потоке и коммитится (или ждёт, если должен). Работают они на H2, а не на PostgreSQL. `READ COMMITTED` и `REPEATABLE READ` в H2 ведут себя как в PostgreSQL во всём, что проверяют тесты, включая отказ с SQLSTATE `40001`, но его `SERIALIZABLE` не выполняет обнаружение конфликтов PostgreSQL (SSI), поэтому исправление не должно на него полагаться.
+
+    Почини `RosterService` и `DoctorRepository` так, чтобы выполнялись все четыре условия: правило графика выдерживает одновременные запросы, ни одна запись переработки не теряется, лимит соблюдается без отказа записям, которые в него влезают, а отчёт показывает график таким, каким он был в один момент. Запрос, который можно выполнить, должен пройти с первой попытки: тесты не повторяют. Публичные методы `RosterService` и имена классов оставь.
+hints:
+  - en: |-
+      For each complaint, write down what each of the two transactions read, when the other one committed, and what the first one then wrote. In which of them did a transaction act on a value that was no longer true, and in which did it simply read twice?
+    ru: |-
+      Для каждой жалобы распиши, что прочитала каждая из двух транзакций, когда закоммитилась другая и что первая записала потом. В каких из них транзакция действовала по значению, которое уже не было правдой, а в какой просто прочитала дважды?
+  - en: |-
+      Under `READ COMMITTED` every statement sees a fresh snapshot, and a plain `SELECT` takes no lock. Complaints 2 and 3 are a read-modify-write on one row; complaint 1 is two transactions that read the same rows and each change a different one (write skew), which no row conflict will ever catch; complaint 4 is two statements that see two different moments. Raising the isolation level makes the writers fail with `40001` instead of succeeding.
+    ru: |-
+      На `READ COMMITTED` каждый оператор видит свежий снимок, а обычный `SELECT` не берёт блокировок. Жалобы 2 и 3 — это read-modify-write одной строки; жалоба 1 — две транзакции читают одни и те же строки и меняют каждая свою (write skew), этого не поймает никакой конфликт по строке; жалоба 4 — два оператора, видящие два разных момента. Повышение уровня изоляции заставит пишущих падать с `40001`, а не проходить.
+  - en: |-
+      Overtime: one `@Modifying` `UPDATE` that adds the hours and carries the cap in its `WHERE`, then check how many rows it changed. An `UPDATE` waits for a concurrent writer and re-checks its `WHERE` against the newest row; an atomic `+ :hours` without the cap in the `WHERE` fixes complaint 2 and not 3. Going off duty: read the shift's on-duty doctors with `@Lock(PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`) and count those rows: the second request waits and then sees only the rows that still match. The report: one `REPEATABLE READ` transaction, so both queries read the same snapshot.
+    ru: |-
+      Переработка: один `@Modifying` `UPDATE`, который прибавляет часы и несёт лимит в своём `WHERE`, затем проверка, сколько строк он изменил. `UPDATE` ждёт параллельного писателя и перепроверяет `WHERE` по самой новой версии строки; атомарный `+ :hours` без лимита в `WHERE` чинит жалобу 2, но не 3. Уход с дежурства: прочитай дежурных врачей смены с `@Lock(PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`) и посчитай эти строки: второй запрос подождёт и увидит только те строки, что ещё подходят. Отчёт: одна транзакция `REPEATABLE READ`, чтобы оба запроса читали один снимок.
+debrief:
+  en: |-
+    The four complaints are four faces of the same fact: under PostgreSQL's default `READ COMMITTED`, each statement sees the data committed before that statement started, and a plain `SELECT` locks nothing. A check made by one statement says nothing about the moment the next statement writes.
+
+    **Lost update (complaint 2).** Both requests read 0 h, each computed its own total in Java and wrote it back; the later write replaced the earlier. The fix is to let the database do the arithmetic in one `UPDATE ... SET hours = hours + :h`.
+
+    **A check that must be re-made at write time (complaint 3).** Moving the cap into the same `UPDATE ... WHERE hours + :h <= 8` is what makes it hold. In `READ COMMITTED`, an `UPDATE`, `DELETE` or `SELECT FOR UPDATE` that meets a row being changed by another transaction waits for it to finish, then re-evaluates its `WHERE` against the newest committed version: the second entry finds 7 h, matches nothing and changes 0 rows, which the code reports as refused. Locking the doctor's row with `SELECT ... FOR UPDATE` before reading it works too. Raising the level to `REPEATABLE READ` or `SERIALIZABLE` does not lose the entry, but turns it into a `40001` failure that must be retried.
+
+    **Write skew (complaint 1).** Each request read "two on duty" and changed a different row, so no row was written twice and no row-level conflict exists. That is why `REPEATABLE READ`, which is snapshot isolation in PostgreSQL, still allows it. PostgreSQL's `SERIALIZABLE` (Serializable Snapshot Isolation) detects the read/write dependency and aborts one of the two with `40001`, which the application then retries. Without it, you materialize the conflict: lock the rows the rule depends on (`SELECT ... FOR UPDATE` on the shift's on-duty doctors, or on a parent row such as the shift), so the second request waits and re-reads.
+
+    **Inconsistent report (complaint 4).** Two statements, two snapshots: the list came from before Brown's change, the sum from after it. `readOnly = true` changes nothing about that. `REPEATABLE READ` gives the whole transaction one snapshot, taken at its first statement, which is exactly what reports and exports need.
+
+    In an interview: "READ COMMITTED is fine for most OLTP if I put the check into the write (`UPDATE ... WHERE`) or lock the rows I decide on. REPEATABLE READ gives a stable snapshot for reports but is still snapshot isolation, so write skew remains. SERIALIZABLE catches it in PostgreSQL at the price of 40001 retries."
+  ru: |-
+    Четыре жалобы — четыре проявления одного факта: на `READ COMMITTED`, уровне PostgreSQL по умолчанию, каждый оператор видит данные, закоммиченные до его начала, а обычный `SELECT` ничего не блокирует. Проверка, сделанная одним оператором, ничего не говорит о моменте, когда пишет следующий.
+
+    **Потерянное обновление (жалоба 2).** Оба запроса прочитали 0 ч, каждый посчитал свою сумму в Java и записал её; более поздняя запись заменила раннюю. Исправление — отдать арифметику базе в одном `UPDATE ... SET hours = hours + :h`.
+
+    **Проверка, которую надо повторить в момент записи (жалоба 3).** Лимит держится, только если перенести его в тот же `UPDATE ... WHERE hours + :h <= 8`. На `READ COMMITTED` `UPDATE`, `DELETE` или `SELECT FOR UPDATE`, наткнувшись на строку, которую меняет другая транзакция, ждут её завершения, а затем заново вычисляют `WHERE` по самой новой закоммиченной версии: вторая запись видит 7 ч, ничего не находит и меняет 0 строк, что код сообщает как отказ. Подойдёт и блокировка строки врача через `SELECT ... FOR UPDATE` перед чтением. Повышение уровня до `REPEATABLE READ` или `SERIALIZABLE` запись не потеряет, но превратит её в ошибку `40001`, которую надо повторять.
+
+    **Write skew (жалоба 1).** Каждый запрос прочитал «на дежурстве двое» и изменил свою строку, так что ни одна строка не записана дважды и конфликта на уровне строк нет. Поэтому `REPEATABLE READ`, который в PostgreSQL является snapshot isolation, это всё равно допускает. `SERIALIZABLE` в PostgreSQL (Serializable Snapshot Isolation) обнаруживает зависимость чтение/запись и обрывает одну из двух транзакций с `40001`, а приложение её повторяет. Без него конфликт материализуют: блокируют строки, от которых зависит правило (`SELECT ... FOR UPDATE` по дежурным врачам смены или по родительской строке, например смене), чтобы второй запрос ждал и перечитывал.
+
+    **Несогласованный отчёт (жалоба 4).** Два оператора — два снимка: список взят до изменения Брауна, сумма — после. `readOnly = true` на это никак не влияет. `REPEATABLE READ` даёт всей транзакции один снимок, взятый на первом операторе, — ровно то, что нужно отчётам и выгрузкам.
+
+    На собеседовании: «READ COMMITTED подходит для большинства OLTP, если проверка встроена в запись (`UPDATE ... WHERE`) или я блокирую строки, по которым принимаю решение. REPEATABLE READ даёт стабильный снимок для отчётов, но остаётся snapshot isolation, поэтому write skew возможен. SERIALIZABLE в PostgreSQL его ловит ценой повторов при 40001».

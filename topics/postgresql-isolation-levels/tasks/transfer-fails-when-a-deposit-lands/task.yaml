@@ -1,0 +1,82 @@
+kind: practice
+order: 1
+aiProvider: claude
+aiModel: claude-opus-5-5
+title:
+  en: |-
+    The transfer that fails when a deposit lands
+  ru: |-
+    Перевод, который падает, когда приходит пополнение
+statement:
+  en: |-
+    `POST /transfers` moves money between two accounts. `TransferService` reads both balances in a `REPEATABLE READ` transaction so they come from one consistent snapshot, asks the remote anti-fraud service (`FraudCheck`, billed per call), and writes the new balances. The author knew the database may refuse such a transaction when another one changes the same rows, so the method already "retries" up to three times.
+
+    Support reports from a busy payday:
+
+    - A transfer from an account that received a deposit a moment earlier answers 503. The deposit is kept, the transfer is not made, and the fraud service was asked only once: the retry never happened.
+    - A transfer the account cannot cover answers 409, as it should, but the fraud service is billed three times for it.
+    - When the account keeps receiving deposits, a transfer may be retried, but never more than three times in total; after that the client gets 503 and nothing is moved.
+
+    ```java
+    // accounts 1 and 2 hold 100 each; a deposit of 5 to account 1 commits during the fraud check
+    POST /transfers {"from":1,"to":2,"amount":30}
+    // expected: 200, balances 75 and 130, two fraud checks
+    // actual:   503, balances 105 and 100, one fraud check
+    ```
+
+    The tests run the real stack: Spring MVC through `MockMvc`, Spring Data JPA with Hibernate, and real transactions on an H2 database, whose `REPEATABLE READ` refuses a conflicting write with SQLSTATE `40001`, as PostgreSQL does. They wire `Account`, `AccountRepository`, `TransferService` and `TransferController` (plus their own `FraudCheck`); you may change any of these classes but keep their names, and keep the isolation level.
+
+    Fix the code so that a transfer that collides with a concurrent change is attempted again, up to three attempts in total, and a transfer that cannot succeed is not attempted again.
+  ru: |-
+    `POST /transfers` переводит деньги между двумя счетами. `TransferService` читает оба баланса в транзакции `REPEATABLE READ`, чтобы они были из одного согласованного снимка, спрашивает удалённый антифрод (`FraudCheck`, каждый вызов платный) и записывает новые балансы. Автор знал, что база может отказать такой транзакции, если другая изменила те же строки, поэтому метод уже «повторяет» до трёх раз.
+
+    Жалобы поддержки после загруженного дня зарплат:
+
+    - Перевод со счёта, на который мгновением раньше пришло пополнение, отвечает 503. Пополнение сохранилось, перевод не выполнен, а антифрод спросили только один раз: повтора не было.
+    - Перевод, который счёт не может покрыть, отвечает 409, как и должен, но антифрод за него оплачен трижды.
+    - Если пополнения на счёт всё приходят, перевод можно повторять, но не больше трёх попыток всего; после этого клиент получает 503 и ничего не переводится.
+
+    ```java
+    // на счетах 1 и 2 по 100; во время проверки антифрода коммитится пополнение счёта 1 на 5
+    POST /transfers {"from":1,"to":2,"amount":30}
+    // ожидалось: 200, балансы 75 и 130, две проверки антифрода
+    // получили:  503, балансы 105 и 100, одна проверка антифрода
+    ```
+
+    Тесты работают на настоящем стеке: Spring MVC через `MockMvc`, Spring Data JPA с Hibernate и настоящие транзакции в базе H2, чей `REPEATABLE READ` отклоняет конфликтующую запись с SQLSTATE `40001`, как и PostgreSQL. Они собирают `Account`, `AccountRepository`, `TransferService` и `TransferController` (и свой `FraudCheck`); любой из этих классов можно менять, но имена оставь, и уровень изоляции тоже.
+
+    Почини код так, чтобы перевод, столкнувшийся с параллельным изменением, выполнялся заново — не больше трёх попыток всего, — а перевод, который не может пройти, заново не выполнялся.
+hints:
+  - en: |-
+      In the first complaint the fraud service was called once, so the loop ran once. Where does the database actually see the new balances, and is that point inside the loop?
+    ru: |-
+      В первой жалобе антифрод вызван один раз, значит, цикл прошёл один раз. Где база на самом деле видит новые балансы, и находится ли это место внутри цикла?
+  - en: |-
+      `save` on a managed entity writes nothing: Hibernate flushes the `UPDATE` when the transaction commits, after the method has returned, so the conflict escapes past the loop. Catching it earlier does not help either: once the database refused the transaction, that transaction is finished, and a retry must start a new one with a new snapshot.
+    ru: |-
+      `save` для управляемой сущности ничего не пишет: Hibernate отправляет `UPDATE` при коммите, уже после возврата из метода, поэтому конфликт пролетает мимо цикла. Ловить его раньше тоже бесполезно: раз база отказала транзакции, эта транзакция закончена, и повтор должен начать новую — с новым снимком.
+  - en: |-
+      Make `TransferService.transfer` a single attempt and put the loop where each call goes through the transactional proxy, for example in the controller. Catch only `ConcurrencyFailureException`, the type Spring translates the serialization failure into. Calling `saveAndFlush` inside the old loop catches the conflict, but the failed repository call has already marked the transaction rollback-only, and the commit throws `UnexpectedRollbackException`. Catching `RuntimeException` outside retries the refused transfer too.
+    ru: |-
+      Сделай `TransferService.transfer` одной попыткой, а цикл перенеси туда, где каждый вызов проходит через транзакционный прокси, например в контроллер. Лови только `ConcurrencyFailureException` — в этот тип Spring переводит ошибку сериализации. `saveAndFlush` внутри старого цикла поймает конфликт, но упавший вызов репозитория уже пометил транзакцию rollback-only, и коммит бросит `UnexpectedRollbackException`. Если снаружи ловить `RuntimeException`, будет повторяться и отказанный перевод.
+debrief:
+  en: |-
+    Three things went wrong at once.
+
+    **The conflict is expected.** In PostgreSQL `REPEATABLE READ` is snapshot isolation: the transaction reads one snapshot taken at its first statement. When it then updates a row that another transaction changed and committed after that snapshot, PostgreSQL refuses with "could not serialize access due to concurrent update", SQLSTATE `40001`. `SERIALIZABLE` raises the same code for its SSI conflicts. This is not a bug; it is the contract of the stronger levels, and the application must retry.
+
+    **The retry must wrap the transaction, not sit inside it.** A refused transaction is over: in PostgreSQL every later statement in it fails with "current transaction is aborted", and Spring marks it rollback-only as soon as a transactional repository call throws. Retrying inside means retrying in a doomed transaction with the old snapshot. And with JPA the conflict often appears only at commit, when Hibernate flushes, which is after the `@Transactional` method has returned. So each attempt must be a whole new transaction: a loop around the call through the proxy, or a `TransactionTemplate.execute` per attempt. Every attempt re-reads the data and re-runs every side effect inside it, which is why that work must be safe to repeat.
+
+    **Retry only what can succeed next time.** Serialization failures (`40001`) and deadlocks (`40P01`) are transient; Spring reports them as `ConcurrencyFailureException` subclasses. "Insufficient funds" will be just as true on the next attempt, so retrying it only repeats the paid call. A bounded number of attempts keeps a hot row from turning one request into an endless loop.
+
+    In an interview: "Under REPEATABLE READ or SERIALIZABLE in PostgreSQL I expect SQLSTATE 40001 and retry the whole transaction, a bounded number of times, from outside the transaction boundary, never inside the `@Transactional` method."
+  ru: |-
+    Сломались сразу три вещи.
+
+    **Конфликт — ожидаемое поведение.** В PostgreSQL `REPEATABLE READ` — это snapshot isolation: транзакция читает один снимок, взятый на первом операторе. Если затем она обновляет строку, которую другая транзакция изменила и закоммитила после этого снимка, PostgreSQL отказывает с «could not serialize access due to concurrent update», SQLSTATE `40001`. `SERIALIZABLE` выдаёт тот же код при конфликтах SSI. Это не баг, а контракт сильных уровней, и приложение обязано повторить.
+
+    **Повтор должен оборачивать транзакцию, а не жить внутри неё.** Отказанная транзакция закончена: в PostgreSQL каждый следующий оператор в ней падает с «current transaction is aborted», а Spring помечает её rollback-only, как только транзакционный вызов репозитория бросил исключение. Повтор внутри — это повтор в обречённой транзакции со старым снимком. К тому же с JPA конфликт часто проявляется только при коммите, когда Hibernate делает flush, то есть уже после возврата из `@Transactional`-метода. Поэтому каждая попытка должна быть целой новой транзакцией: цикл вокруг вызова через прокси или `TransactionTemplate.execute` на каждую попытку. Каждая попытка заново читает данные и заново выполняет все побочные действия внутри, поэтому их должно быть безопасно повторять.
+
+    **Повторять только то, что может получиться в следующий раз.** Ошибки сериализации (`40001`) и дедлоки (`40P01`) — временные; Spring сообщает о них подклассами `ConcurrencyFailureException`. «Недостаточно средств» будет так же верно и при следующей попытке, повтор лишь ещё раз оплатит вызов. Ограниченное число попыток не даёт горячей строке превратить один запрос в бесконечный цикл.
+
+    На собеседовании: «В PostgreSQL на REPEATABLE READ или SERIALIZABLE я жду SQLSTATE 40001 и повторяю всю транзакцию, ограниченное число раз, снаружи границы транзакции — никогда не внутри `@Transactional`-метода».

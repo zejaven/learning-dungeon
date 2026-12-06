@@ -133,8 +133,8 @@ export function itemState(item: ReviewItem, now: number): ReviewItemState {
 }
 
 /**
- * A lapsed exercise is offered exactly like a due one — missing its window
- * costs the ladder, never the exercise, so it never silently disappears.
+ * A lapsed exercise is offered exactly like a due one, so it never silently
+ * disappears; its answer moves the ladder as if it were on time.
  */
 export function isOffered(state: ReviewItemState): boolean {
   return state === 'due' || state === 'lapsed';

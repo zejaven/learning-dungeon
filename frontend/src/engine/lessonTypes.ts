@@ -171,7 +171,7 @@ export type AnswerValue =
 export interface ReviewDue {
   /** ISO-8601 instant. */
   dueAt: string;
-  /** ISO-8601 instant; past it the exercise has lapsed and restarts the ladder. */
+  /** ISO-8601 instant; past it the exercise is overdue (counted, not penalised). */
   expiresAt: string;
 }
 

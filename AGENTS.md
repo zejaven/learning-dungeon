@@ -354,13 +354,14 @@ view; it is not the primary path once a lesson exists.
 ### Spaced repetition
 
 `#/review` is not a one-pass list. Each pooled exercise walks a ladder of
-intervals (1d → 3d → 1w → 3w → 2mo) and is offered only when its date
-arrives, for a window of `clamp(interval, 12h, 14d)`. Answering correctly inside
-that window climbs a rung; answering wrongly drops ONE rung (a miss at 1w comes
-back in 3d; it used to drop to the bottom, which made one slip on a long rung cost
-the whole ladder); letting the
-window pass is a lapse, which re-offers the exercise immediately but makes even a
-correct answer only re-earn rung 0. Walking all five rungs masters the exercise
+intervals (1d → 3d → 1w → 3w → 2mo) and is offered once its date arrives.
+Answering correctly climbs a rung; answering wrongly drops ONE rung (a miss at 1w
+comes back in 3d; it used to drop to the bottom, which made one slip on a long rung
+cost the whole ladder). It is meant to be answered within a window of
+`clamp(interval, 12h, 14d)`; missing it is a lapse, which is counted
+(`lapse_count`) and shown as "overdue" but moves the ladder exactly like an on-time
+answer. A lapse used to restart the ladder even on a correct answer, which punished
+remembering over a longer gap than asked; do not bring that back. Walking all five rungs masters the exercise
 and it leaves the list for good. The ladder used to open with 1h and 8h rungs;
 they were dropped because their 12h windows lapsed overnight and kept exercises
 circling the bottom rungs — do not add same-day rungs back.

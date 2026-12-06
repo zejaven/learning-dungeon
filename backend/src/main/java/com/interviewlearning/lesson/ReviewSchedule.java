@@ -12,19 +12,16 @@ import java.time.Instant;
  * then walks a fixed ladder of intervals. It is only offered while it is DUE, and it leaves
  * the pool for good once the whole ladder is walked.
  *
- * <p>Two rules make this different from "answer it correctly and it is gone":
- * <ul>
- *   <li>Being due is a <b>window</b>, not an instant: the exercise stays
- *   answerable for {@link #window(int, double)} after its due time. Without a
- *   window an exercise answered three weeks late would still count as a
- *   properly spaced repetition.
- *   <li>Missing that window is a <b>lapse</b>: the exercise comes back
- *   immediately, and the answer that recovers it only re-earns step 0 — a
- *   correct answer does NOT advance the ladder, and a wrong one restarts it.
- *   That is why LAPSED is its own state.
- * </ul>
+ * <p>Being due is a <b>window</b>: the exercise is meant to be answered within
+ * {@link #window(int, double)} of its due time. Missing it is a <b>lapse</b>,
+ * which is counted ({@code lapse_count}) and shown, but no longer costs the
+ * ladder: a late answer moves the exercise exactly like an on-time one. It
+ * used to restart the ladder even when correct, which punished remembering an
+ * answer over a LONGER gap than asked; a late answer that was not remembered
+ * is caught by the wrong-answer rule anyway (Anki and SuperMemo credit late
+ * correct answers the same way).
  *
- * <p>A wrong answer inside the window drops ONE rung (never below step 0): a
+ * <p>A wrong answer drops ONE rung (never below step 0): a
  * miss at "1w" comes back in 3 days, not tomorrow. Resetting to step 0 (plain
  * Leitner) punished a slip on a well-known answer with the whole ladder again.
  * It never advances, though, and the retry the review screen asks for in the
@@ -108,7 +105,7 @@ public final class ReviewSchedule {
         WAITING,
         /** Due, and still inside its answering window. */
         DUE,
-        /** The window passed unanswered — offered again, but the ladder restarts. */
+        /** The window passed unanswered — still offered; the answer counts as usual. */
         LAPSED,
         /** The whole ladder was walked; out of the pool. */
         GRADUATED,
@@ -134,8 +131,8 @@ public final class ReviewSchedule {
      * @param dueAt     the new due time, or null when {@code graduated} — the
      *                  caller must then leave the stored due time alone
      * @param graduated the row leaves the pool (or was already out of it)
-     * @param lapsed    this answer recovered a missed window, so it re-earned
-     *                  step 0 rather than advancing
+     * @param lapsed    this answer came after its window shut; counted, the step
+     *                  is the same as for an on-time answer
      */
     public record Next(int step, Instant dueAt, boolean graduated, boolean lapsed) {
     }
@@ -151,9 +148,9 @@ public final class ReviewSchedule {
             return new Next(stepCount(), null, true, false);
         }
         boolean lapsed = state == State.LAPSED;
-        int nextStep = lapsed ? 0 : correct ? step + 1 : Math.max(0, step - 1);
+        int nextStep = correct ? step + 1 : Math.max(0, step - 1);
         if (nextStep >= INTERVALS.length) {
-            return new Next(stepCount(), null, true, false);
+            return new Next(stepCount(), null, true, lapsed);
         }
         return new Next(nextStep, now.plus(interval(nextStep, speed)), false, lapsed);
     }

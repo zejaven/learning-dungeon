@@ -499,7 +499,7 @@ const UI: Record<string, Localized> = {
   // --- Spaced repetition ---
   reviewCounts: { en: 'due · waiting · mastered', ru: 'к повторению · ждут · освоено' },
   reviewStep: { en: 'Step {0} of {1}', ru: 'Шаг {0} из {1}' },
-  reviewLapsed: { en: '⟲ Its window was missed — the ladder starts over', ru: '⟲ Окно пропущено — лестница начинается заново' },
+  reviewLapsed: { en: '⏰ Overdue — answered late, it still counts as usual', ru: '⏰ Просрочено — ответ с опозданием засчитывается как обычно' },
   reviewNothingDue: {
     en: 'Nothing is due right now. Spaced repetition brings each exercise back on its own schedule — that wait is what moves it into long-term memory.',
     ru: 'Сейчас нечего повторять. Интервальные повторения возвращают каждый вопрос в свой срок — именно это ожидание и переводит его в долговременную память.',

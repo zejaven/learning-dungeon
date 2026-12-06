@@ -120,27 +120,26 @@ class ReviewScheduleTest {
     }
 
     @Test
-    void aWrongAnswerAfterAMissedWindowStillRestartsTheLadder() {
-        Next next = answer(NOW, 3, State.LAPSED, false);
-        assertEquals(0, next.step());
-        assertTrue(next.lapsed());
-        assertEquals(NOW.plus(EXPECTED_INTERVALS[0]), next.dueAt());
+    void aLateAnswerMovesTheLadderLikeAnOnTimeOne() {
+        for (int step = 0; step < ReviewSchedule.stepCount(); step++) {
+            for (boolean correct : new boolean[] {true, false}) {
+                Next late = answer(NOW, step, State.LAPSED, correct);
+                Next onTime = answer(NOW, step, State.DUE, correct);
+                String at = "step " + step + (correct ? " correct" : " wrong");
+                assertEquals(onTime.step(), late.step(), at);
+                assertEquals(onTime.dueAt(), late.dueAt(), at);
+                assertEquals(onTime.graduated(), late.graduated(), at);
+                assertTrue(late.lapsed(), at + ": the lapse is still counted");
+                assertFalse(onTime.lapsed(), at);
+            }
+        }
     }
 
     @Test
-    void recoveringAMissedWindowReEarnsStepZeroEvenWhenAnsweredCorrectly() {
-        Next next = answer(NOW, 3, State.LAPSED, true);
-        assertEquals(0, next.step());
-        assertTrue(next.lapsed());
-        assertFalse(next.graduated());
-        assertEquals(NOW.plus(EXPECTED_INTERVALS[0]), next.dueAt());
-    }
-
-    @Test
-    void aMissedLastRungCannotGraduate() {
+    void aLateCorrectAnswerOnTheLastRungGraduates() {
         Next next = answer(NOW, ReviewSchedule.stepCount() - 1, State.LAPSED, true);
-        assertFalse(next.graduated());
-        assertEquals(0, next.step());
+        assertTrue(next.graduated());
+        assertTrue(next.lapsed());
     }
 
     @Test
@@ -175,12 +174,12 @@ class ReviewScheduleTest {
     }
 
     @Test
-    void sleepingThroughOneWindowCostsTheWholeLadder() {
+    void sleepingThroughOneWindowStillClimbsWhenTheAnswerIsRemembered() {
         // Due at step 3 (three weeks in), answered a fortnight and a second late.
         Instant due = NOW;
         Instant late = ReviewSchedule.expiresAt(due, 3, FULL).plusSeconds(1);
         assertEquals(State.LAPSED, stateAt(late, due, 3));
-        assertEquals(0, answer(late, 3, State.LAPSED, true).step());
+        assertEquals(4, answer(late, 3, State.LAPSED, true).step());
     }
 
     // --- the speed knob ------------------------------------------------------

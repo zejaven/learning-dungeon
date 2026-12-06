@@ -108,13 +108,23 @@ class ReviewScheduleTest {
     }
 
     @Test
-    void aWrongAnswerFallsAllTheWayBackFromEveryRung() {
+    void aWrongAnswerDropsOneRungAndNeverBelowTheFirst() {
         for (int step = 0; step < ReviewSchedule.stepCount(); step++) {
+            int expected = Math.max(0, step - 1);
             Next next = answer(NOW, step, State.DUE, false);
-            assertEquals(0, next.step(), "from step " + step);
+            assertEquals(expected, next.step(), "from step " + step);
             assertFalse(next.graduated(), "from step " + step);
-            assertEquals(NOW.plus(EXPECTED_INTERVALS[0]), next.dueAt(), "from step " + step);
+            assertFalse(next.lapsed(), "from step " + step);
+            assertEquals(NOW.plus(EXPECTED_INTERVALS[expected]), next.dueAt(), "from step " + step);
         }
+    }
+
+    @Test
+    void aWrongAnswerAfterAMissedWindowStillRestartsTheLadder() {
+        Next next = answer(NOW, 3, State.LAPSED, false);
+        assertEquals(0, next.step());
+        assertTrue(next.lapsed());
+        assertEquals(NOW.plus(EXPECTED_INTERVALS[0]), next.dueAt());
     }
 
     @Test

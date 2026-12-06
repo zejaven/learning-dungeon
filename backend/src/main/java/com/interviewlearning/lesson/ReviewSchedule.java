@@ -20,12 +20,16 @@ import java.time.Instant;
  *   properly spaced repetition.
  *   <li>Missing that window is a <b>lapse</b>: the exercise comes back
  *   immediately, and the answer that recovers it only re-earns step 0 — a
- *   correct answer does NOT advance the ladder. That is the one thing a lapse
- *   does that a wrong answer does not, and it is why LAPSED is its own state.
+ *   correct answer does NOT advance the ladder, and a wrong one restarts it.
+ *   That is why LAPSED is its own state.
  * </ul>
  *
- * <p>A wrong answer resets to step 0 as well (Leitner), on top of the in-session
- * requeue the review screen already does.
+ * <p>A wrong answer inside the window drops ONE rung (never below step 0): a
+ * miss at "1w" comes back in 3 days, not tomorrow. Resetting to step 0 (plain
+ * Leitner) punished a slip on a well-known answer with the whole ladder again.
+ * It never advances, though, and the retry the review screen asks for in the
+ * same session is not sent at all: answered minutes after seeing the right
+ * answer, it shows short-term memory, not that the answer was kept.
  *
  * <p>The ladder lives here and only here — the frontend is handed
  * {@code step}/{@code dueAt}/{@code expiresAt} already computed, so there is no
@@ -147,7 +151,7 @@ public final class ReviewSchedule {
             return new Next(stepCount(), null, true, false);
         }
         boolean lapsed = state == State.LAPSED;
-        int nextStep = (lapsed || !correct) ? 0 : step + 1;
+        int nextStep = lapsed ? 0 : correct ? step + 1 : Math.max(0, step - 1);
         if (nextStep >= INTERVALS.length) {
             return new Next(stepCount(), null, true, false);
         }

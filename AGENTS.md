@@ -356,7 +356,9 @@ view; it is not the primary path once a lesson exists.
 `#/review` is not a one-pass list. Each pooled exercise walks a ladder of
 intervals (1d → 3d → 1w → 3w → 2mo) and is offered only when its date
 arrives, for a window of `clamp(interval, 12h, 14d)`. Answering correctly inside
-that window climbs a rung; answering wrongly drops to the bottom; letting the
+that window climbs a rung; answering wrongly drops ONE rung (a miss at 1w comes
+back in 3d; it used to drop to the bottom, which made one slip on a long rung cost
+the whole ladder); letting the
 window pass is a lapse, which re-offers the exercise immediately but makes even a
 correct answer only re-earn rung 0. Walking all five rungs masters the exercise
 and it leaves the list for good. The ladder used to open with 1h and 8h rungs;
@@ -399,7 +401,7 @@ The invariants that are easy to break:
   queued even when the server did process it).
 - The FIRST attempt decides the schedule. A wrong answer still requeues in the
   session, but that retry must not be sent again or a correct answer a minute
-  later would undo the step reset the mistake earned (`gradedIds` in
+  later would undo the step down the mistake earned (`gradedIds` in
   `reviewStore`).
 - "Nothing due" is the normal state, not an empty pool. There is no "bring the
   answered questions back" button on the screen any more: ▶ in the review tree

@@ -479,7 +479,7 @@ export const useReview = create<ReviewSlice>((set, get) => ({
     }
     // Correct → done with it for now; wrong → back to the tail to be retried
     // this run. Either way it has left the due list: a mistake reschedules it
-    // onto the first rung rather than keeping it up.
+    // one rung down (at least a day away) rather than keeping it up.
     const queue = s.lastCorrect ? tail : [...tail, head];
     const now = Date.now();
     const drop = (list: ReviewTopic[]) =>

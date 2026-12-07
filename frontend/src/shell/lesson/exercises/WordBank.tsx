@@ -12,6 +12,17 @@ interface Props {
 }
 
 /**
+ * The sentence's first word as it is shown: with a capital letter, as a sentence
+ * starts. Generated lessons mostly wrote it lower-case, and grading compares the
+ * tokens exactly, so this changes the label only, never the token. A word that
+ * already has a capital, a digit or code characters (`equals()`, `@Bean`) is
+ * left alone: an identifier keeps its spelling.
+ */
+export function sentenceStart(word: string): string {
+  return /^\p{Ll}[\p{Ll}'’-]*$/u.test(word) ? word[0].toLocaleUpperCase() + word.slice(1) : word;
+}
+
+/**
  * Duolingo-style sentence assembly: tap chips to append them to the answer
  * line, tap an answer chip to put it back. Chips are indexed so duplicate
  * words stay distinguishable.
@@ -21,7 +32,12 @@ export function WordBank({ exercise, answer, onChange, showResult, correct }: Pr
   const pool = useMemo(() => {
     const tokens = tlList(exercise.tokens, lang);
     const distractors = tlList(exercise.distractors, lang);
-    return shuffled([...tokens, ...distractors].map((word, i) => ({ key: `${i}:${word}`, word })));
+    // Only the chip of the first token gets the capital, not every chip with that word.
+    return shuffled([...tokens, ...distractors].map((word, i) => ({
+      key: `${i}:${word}`,
+      word,
+      label: i === 0 ? sentenceStart(word) : word,
+    })));
   }, [exercise.id, lang]);
 
   const pickedKeys = answer?.kind === 'tokens' ? (answer as { keys?: string[] }).keys ?? [] : [];
@@ -47,7 +63,7 @@ export function WordBank({ exercise, answer, onChange, showResult, correct }: Pr
         )}
         {restoredTokens.map((word, i) => (
           <span key={i} className="ex-chip picked">
-            {word}
+            {i === 0 ? sentenceStart(word) : word}
           </span>
         ))}
         {pickedKeys.map((key, i) => (
@@ -57,7 +73,7 @@ export function WordBank({ exercise, answer, onChange, showResult, correct }: Pr
             disabled={showResult}
             onClick={() => setPicked(pickedKeys.filter((k) => k !== key))}
           >
-            {pool.find((c) => c.key === key)?.word ?? answerTokens[i]}
+            {pool.find((c) => c.key === key)?.label ?? answerTokens[i]}
           </button>
         ))}
       </div>
@@ -71,14 +87,14 @@ export function WordBank({ exercise, answer, onChange, showResult, correct }: Pr
               disabled={showResult || used}
               onClick={() => setPicked([...pickedKeys, chip.key])}
             >
-              {chip.word}
+              {chip.label}
             </button>
           );
         })}
       </div>
       {showResult && !correct && (
         <div className="ex-fill-answer">
-          → <code>{tlList(exercise.tokens, lang).join(' ')}</code>
+          → <code>{tlList(exercise.tokens, lang).map((w, i) => (i === 0 ? sentenceStart(w) : w)).join(' ')}</code>
         </div>
       )}
     </div>

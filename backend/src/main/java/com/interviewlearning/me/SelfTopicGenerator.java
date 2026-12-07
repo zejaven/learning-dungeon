@@ -4,6 +4,7 @@ import com.interviewlearning.ai.AiCliService;
 import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.AtomsPromptBuilder;
+import com.interviewlearning.generation.DiagramRepair;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.ModelStamp;
@@ -74,6 +75,7 @@ public class SelfTopicGenerator {
     private final SelfAnswers answers;
     private final TopicProgressReset progressReset;
     private final SelfGapsCache gapsCache;
+    private final DiagramRepair diagrams;
 
     /** In the private root: where a topic being rebuilt waits until its replacement is ready. */
     static final String REBUILD_DIR = ".rebuild";
@@ -104,7 +106,9 @@ public class SelfTopicGenerator {
     public SelfTopicGenerator(GenerationService generation, AiCliService ai, RepoPaths repoPaths,
                               TopicRepository topics, ProfileSnapshot profile, ModelStamp modelStamp,
                               LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts,
-                              SelfAnswers answers, TopicProgressReset progressReset, SelfGapsCache gapsCache) {
+                              SelfAnswers answers, TopicProgressReset progressReset, SelfGapsCache gapsCache,
+                              DiagramRepair diagrams) {
+        this.diagrams = diagrams;
         this.answers = answers;
         this.gapsCache = gapsCache;
         this.progressReset = progressReset;
@@ -243,7 +247,10 @@ public class SelfTopicGenerator {
                             // Read-only and on the cheap model: it only reads an outline.
                             prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT), settled);
                     created.set(id);
-                    return "Created topics-private/" + id + " (private: not committed to Git).";
+                    // After run(): the topic is valid by then, and a repair that breaks it is rolled back.
+                    Path dir = repoPaths.privateTopicsDir().resolve(id);
+                    String checked = diagrams.run(List.of(dir), steps, () -> problems(dir, id).isEmpty());
+                    return "Created topics-private/" + id + " (private: not committed to Git). " + checked;
                 },
                 () -> afterCreated(created.get(), provider, languages));
     }

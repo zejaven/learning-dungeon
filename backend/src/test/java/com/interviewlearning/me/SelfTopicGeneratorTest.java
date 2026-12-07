@@ -64,7 +64,7 @@ class SelfTopicGeneratorTest {
         };
         // run() needs the two roots and the topic loader; the AI is the fake below.
         generator = new SelfTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null, null,
-                null, reset, null);
+                null, reset, null, null);
     }
 
     /** The AI: its file-writing run is {@code writes}, and it may be stopped during it. */

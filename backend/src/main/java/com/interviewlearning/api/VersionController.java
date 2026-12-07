@@ -3,6 +3,8 @@ package com.interviewlearning.api;
 import com.interviewlearning.ai.AiCliService;
 import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.config.RepoPaths;
+import com.interviewlearning.generation.DiagramRepair;
+import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GitAutoCommit;
 import com.interviewlearning.generation.LearnerNote;
 import com.interviewlearning.lang.ContentLanguages;
@@ -12,6 +14,8 @@ import com.interviewlearning.topics.TopicDtos.Localized;
 import com.interviewlearning.topics.TopicDtos.TopicDetail;
 import com.interviewlearning.topics.TopicRepository;
 import com.interviewlearning.topics.TopicYamlEditor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,10 +43,14 @@ import java.util.stream.Stream;
  *
  * <p>The selected AI writes rewritten explanations to files (not stdout);
  * files are always correct UTF-8, whereas Windows can mangle Cyrillic on stdout.
+ * Their Mermaid diagrams are parsed before anything is saved, and the broken
+ * ones get one repair round in the same temp files ({@link DiagramRepair}).
  */
 @RestController
 @RequestMapping("/api/topics/{id}/versions")
 public class VersionController {
+
+    private static final Logger log = LoggerFactory.getLogger(VersionController.class);
 
     private final TopicRepository topics;
     private final TheoryVersionRepository versions;
@@ -50,13 +58,16 @@ public class VersionController {
     private final RepoPaths repoPaths;
     private final TopicYamlEditor yamlEditor;
     private final GitAutoCommit autoCommit;
+    private final DiagramRepair diagrams;
 
     public VersionController(TopicRepository topics,
                              TheoryVersionRepository versions,
                              AiCliService ai,
                              RepoPaths repoPaths,
                              TopicYamlEditor yamlEditor,
-                             GitAutoCommit autoCommit) {
+                             GitAutoCommit autoCommit,
+                             DiagramRepair diagrams) {
+        this.diagrams = diagrams;
         this.autoCommit = autoCommit;
         this.topics = topics;
         this.versions = versions;
@@ -121,6 +132,7 @@ public class VersionController {
             ai.runForResult(request.provider(),
                     buildPrompt(topic, request.style(), outputs, languages, request.note()),
                     AiTask.REGENERATE_VERSION);
+            checkDiagrams(id, dir, request.provider());
             Map<String, String> texts = new LinkedHashMap<>();
             for (String lang : languages) {
                 String text = readIfPresent(outputs.get(lang));
@@ -197,6 +209,7 @@ public class VersionController {
             ai.runForResult(request.provider(),
                     buildTranslatePrompt(topic, existing.get(source), source, lang, output),
                     AiTask.REGENERATE_VERSION);
+            checkDiagrams(id, dir, request.provider());
             String text = readIfPresent(output).trim();
             if (text.isEmpty()) {
                 return ResponseEntity.internalServerError()
@@ -218,6 +231,42 @@ public class VersionController {
             return ResponseEntity.internalServerError().body(e.getMessage());
         } finally {
             deleteDir(dir);
+        }
+    }
+
+    /**
+     * Parses the diagrams the AI wrote into {@code dir}, before they are saved,
+     * and gives the broken ones one repair round in place. The text is saved
+     * either way; the outcome goes to the log, since these requests answer with
+     * the version alone.
+     */
+    private void checkDiagrams(String topicId, Path dir, String provider) {
+        GenerationService.Steps steps = new GenerationService.Steps() {
+            @Override
+            public boolean ai(String prompt) {
+                try {
+                    ai.runForResult(provider, prompt, AiTask.REGENERATE_VERSION);
+                    return true;
+                } catch (RuntimeException e) {
+                    log.warn("Diagram repair of {} failed: {}", topicId, e.getMessage());
+                    return false;
+                }
+            }
+
+            @Override
+            public void say(String message) {
+                log.info("{}: {}", topicId, message);
+            }
+        };
+        try {
+            String line = diagrams.run(List.of(dir), steps, () -> true);
+            if (line.contains(DiagramRepair.STILL_BROKEN) || line.startsWith("Diagrams not checked")) {
+                log.warn("Theory of {}: {}", topicId, line);
+            } else {
+                log.info("Theory of {}: {}", topicId, line);
+            }
+        } catch (IOException e) {
+            log.warn("Theory of {}: diagrams not checked: {}", topicId, e.getMessage());
         }
     }
 

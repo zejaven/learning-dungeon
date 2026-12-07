@@ -1246,9 +1246,13 @@ rendered). The backend calls it as `generation/MermaidCheck`:
   `generation/TopicRun` job for that step; a stop still deletes the folders the
   run added. `LessonGenerator` runs it after the code check, rolling a repair
   back when it breaks the JSON or an id, like the snippet repair.
-- Not covered yet: `me`/`company` topics, theory versions 2+ (stored in
-  PostgreSQL) and version-1 translations. `MermaidContractTest` catches what is
-  committed under `topics/`; it is skipped without Node.
+- `me`/`company` topics run it at the end of their job, after `run()` (which
+  their tests pin step by step), with the generator's `problems` as the shape a
+  repair must keep. Theory versions 2+ and translations (`VersionController`,
+  synchronous) run it on the AI's temp files before saving; the outcome only
+  reaches the log there.
+- `MermaidContractTest` catches what is committed under `topics/`; it is skipped
+  without Node. Private topics are checked only at generation.
 
 Every generation row has an optional "note for the AI" (`shell/AiNoteInput`):
 the tree question and Add topic send it as `note` (`TopicGenSpec`), a new theory

@@ -4,6 +4,7 @@ import com.interviewlearning.ai.AiCliService;
 import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.AtomsPromptBuilder;
+import com.interviewlearning.generation.DiagramRepair;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.ModelStamp;
@@ -84,10 +85,13 @@ public class CompanyTopicGenerator {
     private final ModelStamp modelStamp;
     private final LessonGenerator lessonGenerator;
     private final AtomsPromptBuilder atomsPrompts;
+    private final DiagramRepair diagrams;
 
     public CompanyTopicGenerator(GenerationService generation, AiCliService ai, RepoPaths repoPaths,
                                  TopicRepository topics, ModelStamp modelStamp,
-                                 LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts) {
+                                 LessonGenerator lessonGenerator, AtomsPromptBuilder atomsPrompts,
+                                 DiagramRepair diagrams) {
+        this.diagrams = diagrams;
         this.generation = generation;
         this.ai = ai;
         this.repoPaths = repoPaths;
@@ -175,7 +179,10 @@ public class CompanyTopicGenerator {
                     String id = run(spec, contract, provider, ai.modelFor(provider, AiTask.GENERATE_TOPIC),
                             languages, steps);
                     created.set(id);
-                    return "Created topics-private/" + id + " (private: not committed to Git).";
+                    // After run(): the topic is valid by then, and a repair that breaks it is rolled back.
+                    String checked = diagrams.run(List.of(repoPaths.privateTopicsDir().resolve(id)), steps,
+                            () -> problems(id).isEmpty());
+                    return "Created topics-private/" + id + " (private: not committed to Git). " + checked;
                 },
                 () -> afterCreated(created.get(), provider, languages));
     }

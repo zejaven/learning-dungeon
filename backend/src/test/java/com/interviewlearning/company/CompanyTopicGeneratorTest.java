@@ -44,7 +44,7 @@ class CompanyTopicGeneratorTest {
         Files.createDirectories(repo.resolve("topics/hashmap"));
         RepoPaths paths = new RepoPaths(repo.toString());
         // run() and refusal() need the two roots and the topic loader; the AI is the fake below.
-        generator = new CompanyTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null);
+        generator = new CompanyTopicGenerator(null, null, paths, new TopicRepository(paths), null, null, null, null);
     }
 
     /** The AI: its file-writing run is {@code writes}, and it may be stopped during it. */

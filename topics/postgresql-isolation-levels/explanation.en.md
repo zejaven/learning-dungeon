@@ -40,7 +40,7 @@ sequenceDiagram
   participant T2 as Transaction B
   T1->>DB: SELECT balance
   DB-->>T1: snapshot for statement 1
-  T2->>DB: UPDATE balance; COMMIT
+  T2->>DB: UPDATE balance, COMMIT
   T1->>DB: SELECT balance again
   DB-->>T1: new snapshot sees committed update
   Note over T1,DB: READ COMMITTED can return different results

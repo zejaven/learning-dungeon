@@ -73,7 +73,8 @@ sequenceDiagram
   Note over T1,T2: synchronized map — один lock
   T1->>+Map: lock, put(alice)
   T2->>Map: get(bob) — заблокирован, ждёт
-  T1-->>-Map: unlock
+  T1->>Map: unlock
+  deactivate Map
   T2->>Map: get(bob) выполняется
   Note over T1,T2: ConcurrentHashMap — lock на bin + чтение без lock
   T1->>Map: lock bin 1, put(alice)

@@ -18,7 +18,7 @@ sequenceDiagram
   P->>M: notify()
   Note over C,M: C is woken but must re-acquire monitor
   P->>M: exit synchronized
-  M-->>C: monitor re-acquired; wait() returns
+  M-->>C: monitor re-acquired, wait() returns
 ```
 
 ## What wait() does

@@ -18,7 +18,7 @@ sequenceDiagram
   P->>M: notify()
   Note over C,M: C разбужен, но должен заново захватить monitor
   P->>M: выходит из synchronized
-  M-->>C: monitor захвачен заново; wait() возвращается
+  M-->>C: monitor захвачен заново, wait() возвращается
 ```
 
 ## Что делает wait()

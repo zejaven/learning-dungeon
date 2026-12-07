@@ -32,7 +32,7 @@ erDiagram
   }
   PERSON_CAT {
     bigint person_id FK
-    bigint cat_id FK_UK
+    bigint cat_id FK, UK
   }
 ```
 

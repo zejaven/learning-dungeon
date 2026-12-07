@@ -637,7 +637,8 @@ Set-Location frontend
 npm run build
 ```
 
-There is currently no frontend lint/test script beyond `npm run build`.
+There is currently no frontend lint/test script beyond `npm run build`, and
+`npm run check:diagrams` (see Mermaid diagrams under Claude and Generation Notes).
 
 ## Verification Expectations
 
@@ -1159,7 +1160,8 @@ For all topics:
   single-quoted.
 - Java examples should be small, deterministic, and teach one idea each.
 - Mermaid diagrams must use valid Mermaid 11 syntax and translated labels in each
-  language file.
+  language file. `MermaidContractTest` parses every one under `topics/` with
+  Mermaid itself.
 - Cross-links use `[label](topic:<id>)` or `[label](catalog:<id>)` and must point
   to real ids only.
 
@@ -1226,6 +1228,27 @@ cached.
 Topic generation is intentionally constrained by `prompts/add-topic.md`. Do not
 loosen the contract unless you also update tests and the app logic that relies on
 the topic shape.
+
+Mermaid diagrams are checked by parsing, not by eye. A diagram Mermaid cannot
+parse is shown as raw source, silently (`MermaidBlock` falls back), so eleven of
+them sat in four topics unnoticed until 2026-12-07 (`;` in a sequence message,
+`-` deactivating the sender, `FK_UK`). `frontend/scripts/check-mermaid.mjs`
+(`npm run check:diagrams [paths]`) runs the app's own `mermaid.parse` under Node
+over `*.md` and the strings of `*.json` (a stubbed DOMPurify, since nothing is
+rendered). The backend calls it as `generation/MermaidCheck`:
+
+- `generation/DiagramRepair` is the step after a generation: check what the run
+  wrote, give the broken diagrams ONE repair round (`MermaidFixPrompt`), keep the
+  content either way and say "STILL BROKEN: <file> <where>" in the final message,
+  which the lesson panel shows as a warning. Without Node or
+  `frontend/node_modules` it reports "Diagrams not checked" instead of failing.
+- Topics of the public domains (tree question, Add topic, bulk theory) run as the
+  `generation/TopicRun` job for that step; a stop still deletes the folders the
+  run added. `LessonGenerator` runs it after the code check, rolling a repair
+  back when it breaks the JSON or an id, like the snippet repair.
+- Not covered yet: `me`/`company` topics, theory versions 2+ (stored in
+  PostgreSQL) and version-1 translations. `MermaidContractTest` catches what is
+  committed under `topics/`; it is skipped without Node.
 
 Every generation row has an optional "note for the AI" (`shell/AiNoteInput`):
 the tree question and Add topic send it as `note` (`TopicGenSpec`), a new theory

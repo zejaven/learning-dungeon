@@ -1,6 +1,5 @@
 package com.interviewlearning.bulk;
 
-import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.cheatsheet.CheatSheetGenerator;
 import com.interviewlearning.codetask.CodeTaskGenerator;
 import com.interviewlearning.bulk.BulkDtos.BulkItem;
@@ -20,6 +19,7 @@ import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
 import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.NewTopicDirs;
+import com.interviewlearning.generation.TopicRun;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.lesson.LessonGenerator;
@@ -87,6 +87,7 @@ public class BulkGenerationService {
     private final GitAutoCommit autoCommit;
     private final ModelStamp modelStamp;
     private final CheatSheetGenerator cheatGenerator;
+    private final TopicRun topicRun;
 
     public BulkGenerationService(GenerationService generation,
                                  UsageService usage,
@@ -98,7 +99,9 @@ public class BulkGenerationService {
                                  RepoPaths repoPaths,
                                  GitAutoCommit autoCommit,
                                  ModelStamp modelStamp,
-                                 CheatSheetGenerator cheatGenerator) {
+                                 CheatSheetGenerator cheatGenerator,
+                                 TopicRun topicRun) {
+        this.topicRun = topicRun;
         this.cheatGenerator = cheatGenerator;
         this.modelStamp = modelStamp;
         this.repoPaths = repoPaths;
@@ -402,8 +405,7 @@ public class BulkGenerationService {
                         item.spec.styleName(), run.provider, run.languages, run.domainId, null));
                 String key = "catalog:" + catalogId;
                 NewTopicDirs dirs = NewTopicDirs.snapshot(repoPaths.topicsDir(), key, generation::runningKeys);
-                return generation.startOrGet(key, run.provider, prompt, AiTask.GENERATE_TOPIC,
-                        dirs::deleteAdded,
+                return topicRun.start(key, run.provider, prompt, dirs,
                         modelStamp.afterTopicRun(dirs, run.provider, autoCommit.afterTopicRun(dirs)));
             }
             TopicDetail topic = topics.getTopic(item.spec.id()).orElse(null);

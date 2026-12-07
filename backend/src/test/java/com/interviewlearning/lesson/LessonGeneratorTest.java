@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.interviewlearning.config.RepoPaths;
+import com.interviewlearning.generation.DiagramRepair;
+import com.interviewlearning.generation.MermaidCheck;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.lesson.verify.SnippetCheckTest;
 import com.interviewlearning.runner.JavaCodeRunner;
@@ -47,7 +49,9 @@ class LessonGeneratorTest {
     @BeforeEach
     void setUp() throws IOException {
         JavaCodeRunner runner = new JavaCodeRunner(new RepoPaths(""), MAPPER, 10, "128m");
-        generator = new LessonGenerator(null, runner, new RepoPaths(root.toString()), MAPPER, null, null);
+        // No frontend under the temp root: the diagram check reports that it did not run.
+        generator = new LessonGenerator(null, runner, new RepoPaths(root.toString()), MAPPER, null, null,
+                new DiagramRepair(new MermaidCheck(new RepoPaths(root.toString()), MAPPER)));
         file = root.resolve("topics").resolve(TOPIC).resolve("learning-atoms.json");
         Files.createDirectories(file.getParent());
     }
@@ -185,8 +189,9 @@ class LessonGeneratorTest {
         tf.put("type", "true_false");
         tf.put("answer", true);
         FakeSteps steps = new FakeSteps(lesson(tf));
-        assertEquals("Lesson written. No new code exercises to check by running.",
-                generator.run(TOPIC, "generate", steps));
+        String message = generator.run(TOPIC, "generate", steps);
+        assertTrue(message.startsWith("Lesson written. No new code exercises to check by running. "), message);
+        assertTrue(message.contains("Diagrams not checked"), message);
     }
 
     @Test

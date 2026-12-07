@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.config.RepoPaths;
+import com.interviewlearning.generation.DiagramRepair;
 import com.interviewlearning.generation.GenerationService;
 import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
@@ -41,6 +42,10 @@ import java.util.stream.StreamSupport;
  *
  * <p>Only new or changed exercises are checked: an augment run must not re-raise
  * an old exercise the check cannot settle (a deliberate false alarm) every time.
+ *
+ * <p>Then every Mermaid diagram of the file is parsed ({@link DiagramRepair}); the
+ * broken ones get one repair round of their own, rolled back the same way when
+ * it breaks the file or an id.
  */
 @Service
 public class LessonGenerator {
@@ -53,9 +58,12 @@ public class LessonGenerator {
     private final ObjectMapper mapper;
     private final GitAutoCommit autoCommit;
     private final ModelStamp modelStamp;
+    private final DiagramRepair diagrams;
 
     public LessonGenerator(GenerationService generation, JavaCodeRunner runner, RepoPaths repoPaths,
-                           ObjectMapper mapper, GitAutoCommit autoCommit, ModelStamp modelStamp) {
+                           ObjectMapper mapper, GitAutoCommit autoCommit, ModelStamp modelStamp,
+                           DiagramRepair diagrams) {
+        this.diagrams = diagrams;
         this.autoCommit = autoCommit;
         this.modelStamp = modelStamp;
         this.generation = generation;
@@ -83,6 +91,9 @@ public class LessonGenerator {
         Path file = repoPaths.topicDir(topicId).resolve("learning-atoms.json");
         byte[] original = Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
         String message = generateAndCheck(file, topicId, prompt, steps);
+        if (!steps.cancelled()) {
+            message = message + " " + checkDiagrams(file, steps);
+        }
         if (steps.cancelled()) {
             // Stopped by the user: whatever the run got to, the topic keeps the lesson it had.
             if (original != null) {
@@ -159,6 +170,19 @@ public class LessonGenerator {
             }
         }
         return summary(verdicts, fixed, false);
+    }
+
+    /** Parses the lesson's diagrams; a repair that breaks the JSON or changes an id is rolled back. */
+    private String checkDiagrams(Path file, GenerationService.Steps steps) throws IOException {
+        JsonNode before = readTree(file);
+        if (before == null) {
+            return "";
+        }
+        Set<String> ids = allIds(before);
+        return diagrams.run(List.of(file), steps, () -> {
+            JsonNode after = readTree(file);
+            return after != null && allIds(after).equals(ids);
+        });
     }
 
     /**

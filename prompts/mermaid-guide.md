@@ -11,7 +11,16 @@ stay ASCII; translate only label text and edge labels (`yes`/`no` → `да`/`н
 General rules:
 
 - Target **Mermaid 11** syntax. Validate it mentally — a broken diagram falls back
-  to raw text in the app.
+  to raw text in the app. After generation the app parses every diagram with
+  Mermaid and sends the broken ones back for a repair round, so getting it right
+  the first time saves a run.
+- Pitfalls that broke diagrams in this repository:
+  - `;` inside a sequence message or note ENDS the statement:
+    `B->>B: UPDATE balance = 200; COMMIT` fails. Use a comma (`200, COMMIT`).
+  - `+`/`-` on an arrow activate the TARGET and deactivate the SENDER, so
+    `T1-->>-Map: unlock` deactivates T1, not Map. Write `deactivate Map` on its own
+    line, or leave activations out.
+  - An ER attribute with two keys is `bigint cat_id FK, UK`, never `FK_UK`.
 - Keep each diagram focused: roughly **≤ 12 nodes**. Split a big idea into two.
 - Quote any label with spaces or punctuation: `B["index = hash & (n-1)"]`.
 - Do **not** use `%%{init}%%`, custom themes, `click` handlers or raw HTML — the app

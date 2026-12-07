@@ -1,6 +1,5 @@
 package com.interviewlearning.api;
 
-import com.interviewlearning.ai.AiTask;
 import com.interviewlearning.cheatsheet.CheatSheetGenerator;
 import com.interviewlearning.config.RepoPaths;
 import com.interviewlearning.generation.GenerationService;
@@ -8,6 +7,7 @@ import com.interviewlearning.generation.GenerationTask;
 import com.interviewlearning.generation.GitAutoCommit;
 import com.interviewlearning.generation.ModelStamp;
 import com.interviewlearning.generation.NewTopicDirs;
+import com.interviewlearning.generation.TopicRun;
 import com.interviewlearning.generation.TopicPromptBuilder;
 import com.interviewlearning.generation.TopicPromptBuilder.TopicGenSpec;
 import com.interviewlearning.me.SelfAnswers;
@@ -49,10 +49,13 @@ public class TopicGenController {
     private final SelfTopicGenerator selfTopics;
     private final CompanyTopicGenerator companyTopics;
     private final CheatSheetGenerator cheatSheets;
+    private final TopicRun topicRun;
 
     public TopicGenController(GenerationService generation, TopicPromptBuilder prompts, RepoPaths repoPaths,
                               GitAutoCommit autoCommit, ModelStamp modelStamp, SelfTopicGenerator selfTopics,
-                              CompanyTopicGenerator companyTopics, CheatSheetGenerator cheatSheets) {
+                              CompanyTopicGenerator companyTopics, CheatSheetGenerator cheatSheets,
+                              TopicRun topicRun) {
+        this.topicRun = topicRun;
         this.cheatSheets = cheatSheets;
         this.selfTopics = selfTopics;
         this.companyTopics = companyTopics;
@@ -160,8 +163,7 @@ public class TopicGenController {
                 request.provider(), request.languages(), domainId, request.note()));
         NewTopicDirs dirs = NewTopicDirs.snapshot(repoPaths.topicsDir(), key, generation::runningKeys);
         Supplier<String> commit = modelStamp.afterTopicRun(dirs, request.provider(), autoCommit.afterTopicRun(dirs));
-        GenerationTask task = generation.startOrGet(key, request.provider(), prompt, AiTask.GENERATE_TOPIC,
-                dirs::deleteAdded,
+        GenerationTask task = topicRun.start(key, request.provider(), prompt, dirs,
                 () -> {
                     // The cheat sheet comes with the theory: its run starts once the topic is committed.
                     String committed = commit.get();

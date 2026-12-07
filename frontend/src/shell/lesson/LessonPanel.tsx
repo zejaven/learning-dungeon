@@ -77,7 +77,7 @@ export function LessonPanel() {
       : null;
   const genResultWarns =
     !!genResult &&
-    (genResult.status === 'error' || /STILL CONTRADICTED|rolled back/.test(genResult.message));
+    (genResult.status === 'error' || /STILL CONTRADICTED|STILL BROKEN|rolled back/.test(genResult.message));
 
   // The exercise on screen: for a normal unit it is the indexed one; for the
   // mistakes loop it is the head of the requeue queue.

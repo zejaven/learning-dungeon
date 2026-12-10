@@ -23,8 +23,9 @@ import java.util.concurrent.TimeUnit;
  * <p>The JVM has no direct access to that Win32 call, so while at least one AI
  * run is active this service holds a small child PowerShell process that
  * re-asserts {@code ES_CONTINUOUS | ES_SYSTEM_REQUIRED} every 30 seconds. When
- * the process is killed, the OS clears the request automatically, so a backend
- * crash can never leave the machine unable to sleep.
+ * the process dies, the OS clears the request. The helper also watches the JVM
+ * and exits within 30 seconds of it: a killed JVM leaves its children running
+ * on Windows.
  *
  * <p>Usage is a refcount: {@code acquire()} when a run starts, {@code release()}
  * when it ends. The child lingers a short while after the count reaches zero so
@@ -41,11 +42,18 @@ public class KeepAwakeService {
     private static final long ES_FLAGS = 0x80000001L;
     private static final long LINGER_SECONDS = 90;
 
-    private static final String SCRIPT =
-            "Add-Type -Namespace KA -Name Native -MemberDefinition "
-                    + "'[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags);'; "
-                    + "while ($true) { [void][KA.Native]::SetThreadExecutionState(" + ES_FLAGS + "); "
-                    + "Start-Sleep -Seconds 30 }";
+    /**
+     * The helper's script. It loops only while this JVM is alive: a killed JVM (a Restart, taskkill, a crash)
+     * does not take its child processes with it on Windows, and an orphaned helper kept the machine awake for
+     * weeks. Holding the process object rather than re-checking the id rules out a reused PID.
+     */
+    static String script(long jvmPid) {
+        return "Add-Type -Namespace KA -Name Native -MemberDefinition "
+                + "'[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags);'; "
+                + "$jvm = Get-Process -Id " + jvmPid + " -ErrorAction SilentlyContinue; "
+                + "while ($jvm -and -not $jvm.HasExited) { [void][KA.Native]::SetThreadExecutionState(" + ES_FLAGS + "); "
+                + "Start-Sleep -Seconds 30 }";
+    }
 
     private final boolean windows =
             System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
@@ -86,7 +94,7 @@ public class KeepAwakeService {
     }
 
     private void start() {
-        String encoded = Base64.getEncoder().encodeToString(SCRIPT.getBytes(StandardCharsets.UTF_16LE));
+        String encoded = Base64.getEncoder().encodeToString(script(ProcessHandle.current().pid()).getBytes(StandardCharsets.UTF_16LE));
         ProcessBuilder pb = new ProcessBuilder(
                 "powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
                 "-EncodedCommand", encoded);

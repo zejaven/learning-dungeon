@@ -38,7 +38,7 @@ public class KeepAwakeService {
     private static final Logger log = LoggerFactory.getLogger(KeepAwakeService.class);
 
     /** ES_CONTINUOUS (0x80000000) | ES_SYSTEM_REQUIRED (0x00000001). */
-    private static final long ES_FLAGS = 0x80000003L;
+    private static final long ES_FLAGS = 0x80000001L;
     private static final long LINGER_SECONDS = 90;
 
     private static final String SCRIPT =

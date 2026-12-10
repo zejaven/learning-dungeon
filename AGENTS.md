@@ -814,7 +814,9 @@ If a command cannot be run, say exactly why and what remains unverified.
   - `KeepAwakeService` stops Windows from sleeping while AI runs are active
     (refcounted around `AiCliService.runProcess`): it holds a child PowerShell
     process asserting `SetThreadExecutionState(ES_CONTINUOUS |
-    ES_SYSTEM_REQUIRED)` and releases it ~90s after the last run ends. Display
+    ES_SYSTEM_REQUIRED)` and releases it ~90s after the last run ends; the
+    helper exits by itself within 30s of the JVM (a killed JVM leaves its
+    children running on Windows, and orphans once held the machine awake). Display
     sleep stays allowed; non-Windows is a no-op. Every AI code path must keep
     funneling through `runProcess` for this to hold.
 - The `voice` package (`voice/VoiceService`, `api/VoiceController`) is voice

@@ -188,6 +188,7 @@ const UI: Record<string, Localized> = {
     ru: 'По той проверке спрашивать больше нечего.',
   },
   fitTitle: { en: 'Company fit', ru: 'Подхожу ли я компании' },
+  fitWaiting: { en: 'cases to discuss', ru: 'кейсов ждут обсуждения' },
   fitOpen: { en: '🤝 Discuss and rebuild', ru: '🤝 Обсудить и пересобрать' },
   fitOpenHint: {
     en: 'Open the discussions this lesson was built from: continue any of them, then rebuild the lesson.',

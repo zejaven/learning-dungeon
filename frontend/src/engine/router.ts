@@ -18,6 +18,7 @@ import type { TopicView } from './topicView';
  *   #/review            global review over answered practice exercises
  *   #/cheats/company/<companyKey>         the cheat sheets of what one employer's vacancies picked
  *   #/cheats/group/<domainId>/<groupId>   the cheat sheets of one roadmap module or category
+ *   #/fit/<caseId>      home with the company-fit workshop open on that case (the Job Search App links here)
  *
  * <id> is a catalog entry id (e.g. `java-collections-7`) or a topic id
  * (e.g. `inbox-pattern`); resolution to a catalog entry happens in catalog.ts.
@@ -48,11 +49,13 @@ export interface Route {
   moduleId: string | null;
   /** `view: 'cheats'` only: which topics to read. */
   cheats: CheatList | null;
+  /** The company-fit case to open the workshop on (`#/fit/<caseId>`). */
+  fit: string | null;
 }
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#/, '').split('/').filter(Boolean); // ['q','<id>','practice']
-  const none = { id: null, sub: null, map: false, moduleId: null, cheats: null };
+  const none = { id: null, sub: null, map: false, moduleId: null, cheats: null, fit: null };
   const dec = (s: string) => decodeURIComponent(s);
   if (parts[0] === 'cheats') {
     if (parts[1] === 'company' && parts[2]) return { ...none, view: 'cheats', cheats: { kind: 'company', key: dec(parts[2]) } };
@@ -60,6 +63,9 @@ export function parseHash(hash: string): Route {
       return { ...none, view: 'cheats', cheats: { kind: 'group', domainId: dec(parts[2]), groupId: dec(parts[3]) } };
     }
     return { ...none, view: 'home', map: true };
+  }
+  if (parts[0] === 'fit' && parts[1]) {
+    return { ...none, view: 'home', fit: dec(parts[1]) };
   }
   if (parts[0] === 'review') {
     return { ...none, view: 'review' };

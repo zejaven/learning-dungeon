@@ -22,6 +22,8 @@ import { useBackdropClose } from './backdropClose';
 interface Props {
   /** Open straight on the case of this lesson (from the topic's own button); otherwise the list. */
   topicId?: string;
+  /** Open straight on this case (a link from the Job Search App). */
+  caseId?: string;
   /** Called once a lesson run has finished successfully, with the topic's id. */
   onGenerated?: (topicId: string) => void;
   onClose: () => void;
@@ -42,7 +44,7 @@ const STATUS_ICON: Record<FitProblem['status'], string> = {
  * settles the thread. The lesson is generated from the case, and the case stays open: a thread
  * continued later, then "rebuild", writes the lesson again.
  */
-export function FitWorkshop({ topicId, onGenerated, onClose }: Props) {
+export function FitWorkshop({ topicId, caseId: wanted, onGenerated, onClose }: Props) {
   const lang = useLang((s) => s.lang);
   const [list, setList] = useState<FitCaseSummary[] | null>(null);
   const [view, setView] = useState<FitCaseView | null>(null);
@@ -74,14 +76,20 @@ export function FitWorkshop({ topicId, onGenerated, onClose }: Props) {
     fetchFitCases()
       .then((cases) => {
         setList(cases);
-        const own = topicId ? cases.find((c) => c.topicId === topicId) : cases.length === 1 ? cases[0] : undefined;
+        const own = wanted
+          ? cases.find((c) => c.id === wanted)
+          : topicId
+            ? cases.find((c) => c.topicId === topicId)
+            : cases.length === 1
+              ? cases[0]
+              : undefined;
         if (own) open(own.id);
       })
       .catch((e: Error) => {
         setError(e.message);
         setList([]);
       });
-  }, [topicId, open]);
+  }, [topicId, wanted, open]);
 
   // The first pass and every reply are written in the background: watch the case while one is due.
   const caseId = fitCase?.id;

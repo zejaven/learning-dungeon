@@ -4,7 +4,7 @@ import { DOMAINS, domainById, domainOf } from '@app/domains';
 import { useAi } from '@app/engine/aiStore';
 import { useBulk } from '@app/engine/bulkStore';
 import { useDomain } from '@app/engine/domainStore';
-import { startAtomsGeneration, type BulkKind } from '@app/engine/api';
+import { fetchFitCases, startAtomsGeneration, type BulkKind } from '@app/engine/api';
 import { genLanguages } from '@app/engine/genLangStore';
 import { useGeneration } from '@app/engine/generationStore';
 import { useReview, useReviewBadge } from '@app/engine/reviewStore';
@@ -16,6 +16,7 @@ import {
   routeForQuestion,
   routeForReview,
   routeForRoadmap,
+  routeForTree,
   useRoute,
 } from '@app/engine/router';
 import { useStore } from '@app/engine/store';
@@ -85,8 +86,21 @@ export function HomeScreen() {
   const startGen = useGeneration((s) => s.start);
 
   const [showAdd, setShowAdd] = useState(false);
-  // The company-fit workshop: the list of cases (true) or the case of one lesson (its topic id).
-  const [fitOpen, setFitOpen] = useState<string | true | null>(null);
+  // The company-fit workshop: the list of cases (true), the case of one lesson (its topic id) or a
+  // case linked from the Job Search App (`#/fit/<caseId>`).
+  const [fitOpen, setFitOpen] = useState<string | true | { caseId: string } | null>(null);
+  // Cases with a discussion not settled yet: the count on the 🤝 button, so a case the Job Search
+  // App has just sent is seen without opening the workshop.
+  const [fitWaiting, setFitWaiting] = useState(0);
+  useEffect(() => {
+    if (route.fit) setFitOpen({ caseId: route.fit });
+  }, [route.fit]);
+  useEffect(() => {
+    if (fitOpen) return;
+    fetchFitCases()
+      .then((cases) => setFitWaiting(cases.filter((c) => c.open > 0 || (!c.hasTopic && c.problems > 0)).length))
+      .catch(() => setFitWaiting(0));
+  }, [fitOpen]);
   const [showAddQuestion, setShowAddQuestion] = useState(false);
   const [bulkKind, setBulkKind] = useState<BulkKind | null>(null);
   const [showBossFight, setShowBossFight] = useState(false);
@@ -454,9 +468,13 @@ export function HomeScreen() {
                   ⚡
                 </button>
               )}
-              {domainId === 'me' && (
-                <button className="tree-add-btn" title={ui('fitTitle', lang)} onClick={() => setFitOpen(true)}>
-                  🤝
+              {(domainId === 'me' || fitWaiting > 0) && (
+                <button
+                  className={`tree-add-btn${fitWaiting ? ' fit-waiting' : ''}`}
+                  title={fitWaiting ? `${ui('fitTitle', lang)}: ${ui('fitWaiting', lang)} ${fitWaiting}` : ui('fitTitle', lang)}
+                  onClick={() => setFitOpen(true)}
+                >
+                  🤝{fitWaiting > 0 && <span className="fit-count">{fitWaiting}</span>}
                 </button>
               )}
               {domainId === 'java' && (
@@ -723,9 +741,13 @@ export function HomeScreen() {
       )}
       {fitOpen && (
         <FitWorkshop
-          topicId={fitOpen === true ? undefined : fitOpen}
+          topicId={typeof fitOpen === 'string' ? fitOpen : undefined}
+          caseId={typeof fitOpen === 'object' ? fitOpen.caseId : undefined}
           onGenerated={(id) => void useStore.getState().selectTopic(id)}
-          onClose={() => setFitOpen(null)}
+          onClose={() => {
+            setFitOpen(null);
+            if (route.fit) navigate(routeForTree());
+          }}
         />
       )}
       {showAddQuestion && <AddQuestionDialog onClose={() => setShowAddQuestion(false)} />}

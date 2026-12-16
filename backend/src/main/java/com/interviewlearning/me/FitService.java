@@ -12,6 +12,7 @@ import com.interviewlearning.me.FitCases.Message;
 import com.interviewlearning.me.FitCases.Problem;
 import com.interviewlearning.me.ProfileSnapshot.Section;
 import com.interviewlearning.topics.PrivateDomains;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -94,6 +95,23 @@ public class FitService {
         this.selfTopics = selfTopics;
         this.generation = generation;
         this.repoPaths = repoPaths;
+    }
+
+    /** A mapping or a reply that was running when the app stopped will never finish: unlock it. */
+    @PostConstruct
+    void recoverInterrupted() {
+        synchronized (lock) {
+            for (Case fitCase : cases.all()) {
+                if (FitCases.recoverInterrupted(fitCase)) {
+                    try {
+                        cases.save(fitCase);
+                        log.info("Fit case {}: cleared a run interrupted by the restart", fitCase.id);
+                    } catch (IOException e) {
+                        log.warn("Could not save the fit case {}: {}", fitCase.id, e.getMessage());
+                    }
+                }
+            }
+        }
     }
 
     public List<Case> all() {
@@ -192,6 +210,15 @@ public class FitService {
         try {
             Case snapshot = cases.get(id).orElseThrow();
             List<Problem> todo = snapshot.problems.stream().filter(FitService::unmapped).toList();
+            if (todo.isEmpty()) {
+                // A second order queued behind a mapping that already covered everything: asking
+                // the AI about no problems would read as an unreadable reply and fail the case.
+                update(id, fitCase -> {
+                    fitCase.mapping = "DONE";
+                    fitCase.mappingError = null;
+                });
+                return;
+            }
             List<Section> all = allSections();
             Set<String> known = all.stream().map(Section::ref).collect(Collectors.toSet());
             TopicGenSpec spec = new TopicGenSpec(FitPrompts.pickerQuestion(snapshot), null, null, null, null, null,

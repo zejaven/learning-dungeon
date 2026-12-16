@@ -296,6 +296,30 @@ public class FitCases {
         return merged;
     }
 
+    /**
+     * Clears what a run that no longer exists left behind: the mapping and the replies run on an
+     * in-process executor, so at startup a {@code RUNNING} mapping or a {@code pending} reply
+     * belongs to a JVM that is gone, and would lock the thread (and the lesson) for good.
+     *
+     * @return whether anything changed
+     */
+    static boolean recoverInterrupted(Case fitCase) {
+        boolean changed = false;
+        if ("RUNNING".equals(fitCase.mapping)) {
+            fitCase.mapping = "FAILED";
+            fitCase.mappingError = "Interrupted by a restart; run the check again.";
+            changed = true;
+        }
+        for (Problem problem : fitCase.problems) {
+            if (problem.pending) {
+                problem.pending = false;
+                problem.error = "Interrupted by a restart. Send the message again.";
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     /** Whether the candidate has put anything of their own into the thread. */
     static boolean touched(Problem problem) {
         return ACCEPTED.equals(problem.status) || NO_MATCH.equals(problem.status)

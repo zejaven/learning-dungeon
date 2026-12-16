@@ -365,6 +365,10 @@ last before an interview there.
   assistant can only propose** (`PROPOSED`, never without a story,
   `FitPrompts.parseReply`); the candidate settles a thread: *Accept* or *Nothing
   fits*, and may reopen it at any time, also after the lesson exists.
+  The runs live on an in-process executor, so at startup `FitService` turns a
+  `RUNNING` mapping into `FAILED` and clears every `pending`
+  (`FitCases.recoverInterrupted`): a run of a gone JVM never finishes, and
+  both flags lock the thread and the lesson until they are cleared.
 - **An accepted story becomes a profile fact**: it is saved through
   `SelfAnswers` under the case's question, so the lesson's generation and every
   later `me` topic read it as an `A` section. What the candidate only said in a

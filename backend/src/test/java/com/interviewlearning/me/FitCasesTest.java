@@ -35,6 +35,24 @@ class FitCasesTest {
     }
 
     @Test
+    void aRunCutShortByARestartNoLongerLocksTheCase() {
+        Case fitCase = new Case();
+        fitCase.mapping = "RUNNING";
+        Problem waiting = new Problem();
+        waiting.pending = true;
+        Problem idle = new Problem();
+        fitCase.problems = List.of(waiting, idle);
+
+        assertTrue(FitCases.recoverInterrupted(fitCase));
+        assertEquals("FAILED", fitCase.mapping);
+        assertFalse(waiting.pending);
+        assertTrue(waiting.error.contains("restart"), waiting.error);
+        assertEquals(null, idle.error);
+        // nothing left to clear: the file is not rewritten
+        assertFalse(FitCases.recoverInterrupted(fitCase));
+    }
+
+    @Test
     void roleTasksComeFirstThenTheHeaviestProblemsSevenInAll() {
         List<Incoming> incoming = new ArrayList<>();
         for (int i = 1; i <= 6; i++) {

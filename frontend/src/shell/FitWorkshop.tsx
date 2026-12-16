@@ -139,6 +139,11 @@ export function FitWorkshop({ topicId, onGenerated, onClose }: Props) {
     try {
       const ref = await generateFitLesson(fitCase.id, useAi.getState().selectedProvider, genLanguages());
       doneSeen.current = false;
+      // A fresh slot: attach() keeps an existing one, and the finished run of a previous
+      // generation would read as this one being done already.
+      useGeneration.setState((s) => ({
+        tasks: { ...s.tasks, [taskKey]: { taskId: ref.taskId, key: taskKey, status: 'running', message: '', log: [] } },
+      }));
       setGenerating(true);
       useGeneration.getState().attach(ref.taskId, taskKey);
     } catch (e) {

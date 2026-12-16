@@ -4,6 +4,12 @@ package com.interviewlearning.ai;
 public enum AiTask {
     ASSISTANT(false, false),
     EVALUATE(false, false),
+    /**
+     * A read-only judgement that needs the strong model: tying a company's problems to the
+     * candidate's experience and discussing it ({@code me.FitService}). What it settles is
+     * repeated to an interviewer, so it is not given to the cheap model.
+     */
+    DISCUSS(false, true),
     CLASSIFY(true, false),
     GENERATE_TOPIC(true, true),
     REGENERATE_VERSION(true, true),

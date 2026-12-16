@@ -30,6 +30,7 @@ import { entriesInTreeOrder, hasRoadmap, moduleIdOfEntry, moduleOfEntry } from '
 import { AddQuestionDialog } from '@app/shell/AddQuestionDialog';
 import { AddTopicDialog, addTopicKey } from '@app/shell/AddTopicDialog';
 import { SelfGapsDialog } from '@app/shell/SelfGapsDialog';
+import { FitWorkshop } from '@app/shell/FitWorkshop';
 import type { GenerateBody } from '@app/engine/api';
 import { AiNoteInput } from '@app/shell/AiNoteInput';
 import { AiProviderSelector } from '@app/shell/AiProviderSelector';
@@ -84,6 +85,8 @@ export function HomeScreen() {
   const startGen = useGeneration((s) => s.start);
 
   const [showAdd, setShowAdd] = useState(false);
+  // The company-fit workshop: the list of cases (true) or the case of one lesson (its topic id).
+  const [fitOpen, setFitOpen] = useState<string | true | null>(null);
   const [showAddQuestion, setShowAddQuestion] = useState(false);
   const [bulkKind, setBulkKind] = useState<BulkKind | null>(null);
   const [showBossFight, setShowBossFight] = useState(false);
@@ -451,6 +454,11 @@ export function HomeScreen() {
                   ⚡
                 </button>
               )}
+              {domainId === 'me' && (
+                <button className="tree-add-btn" title={ui('fitTitle', lang)} onClick={() => setFitOpen(true)}>
+                  🤝
+                </button>
+              )}
               {domainId === 'java' && (
                 <button
                   className="tree-add-btn"
@@ -546,7 +554,13 @@ export function HomeScreen() {
             {theoryReady && !showLesson && !showCheat && (
               <div className="home-theory">
                 <div className="home-theory-actions">
-                  {topic!.domainId === 'me' && (
+                  {/* A company-fit lesson is rebuilt from its discussions, not from the gaps step. */}
+                  {topic!.domainId === 'me' && topic!.id.startsWith('me-fit-') && (
+                    <button title={ui('fitOpenHint', lang)} onClick={() => setFitOpen(topic!.id)}>
+                      {ui('fitOpen', lang)}
+                    </button>
+                  )}
+                  {topic!.domainId === 'me' && !topic!.id.startsWith('me-fit-') && (
                     <button title={ui('rebuildTopicHint', lang)} onClick={rebuildSelfTopic}>
                       {ui('rebuildTopic', lang)}
                     </button>
@@ -705,6 +719,13 @@ export function HomeScreen() {
             if (id) void useStore.getState().selectTopic(id);
           }}
           onClose={() => setSelfGaps(null)}
+        />
+      )}
+      {fitOpen && (
+        <FitWorkshop
+          topicId={fitOpen === true ? undefined : fitOpen}
+          onGenerated={(id) => void useStore.getState().selectTopic(id)}
+          onClose={() => setFitOpen(null)}
         />
       )}
       {showAddQuestion && <AddQuestionDialog onClose={() => setShowAddQuestion(false)} />}

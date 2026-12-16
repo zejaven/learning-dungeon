@@ -226,8 +226,12 @@ final class SelfTopicPrompts {
      * @param replaceId    the existing topic this run rebuilds under the same id, or null
      * @param rebuildNotes the question section of that topic, so the rebuilt one answers the same question
      */
-    record Mode(boolean proceed, String replaceId, String rebuildNotes) {
+    record Mode(boolean proceed, String replaceId, String rebuildNotes, String fitBlock) {
         static final Mode PLAIN = new Mode(false, null, "");
+
+        Mode(boolean proceed, String replaceId, String rebuildNotes) {
+            this(proceed, replaceId, rebuildNotes, "");
+        }
     }
 
     static String topic(String contract, TopicGenSpec spec, String provider, String model,
@@ -248,7 +252,9 @@ final class SelfTopicPrompts {
                         List<String> languages, Map<String, String> existing, List<Section> sections,
                         Mode mode) {
         StringBuilder sb = new StringBuilder(contract);
-        sb.append("\n\n---\n\nINTERVIEW QUESTION TO PREPARE AN ANSWER TO:\n\n")
+        boolean fit = !text(mode.fitBlock()).isEmpty();
+        sb.append(fit ? "\n\n---\n\nTHE QUESTION THE TOPIC ANSWERS:\n\n"
+                        : "\n\n---\n\nINTERVIEW QUESTION TO PREPARE AN ANSWER TO:\n\n")
                 .append(text(spec.question()))
                 .append("\n\n---\n\nTOPIC METADATA TO SET IN topic.yaml:\n")
                 .append("- aiProvider: ").append(provider).append("\n");
@@ -259,13 +265,16 @@ final class SelfTopicPrompts {
         if (difficulty != null && difficulty >= 1 && difficulty <= 3) {
             sb.append("- difficulty: ").append(difficulty).append("\n");
         }
-        if (text(spec.categoryId()).startsWith("me-")) {
+        if (!fit && text(spec.categoryId()).startsWith("me-")) {
             sb.append("- categoryId: ").append(text(spec.categoryId())).append("\n");
         }
 
         TopicPromptBuilder.appendLanguages(sb, languages);
 
-        if (mode.proceed()) {
+        if (fit) {
+            // its contract has no "facts are missing" stop, so no PROCEED block either
+            sb.append("\n\n---\n\n").append(mode.fitBlock().strip()).append("\n");
+        } else if (mode.proceed()) {
             sb.append("\n\n---\n\nPROCEED: the candidate was shown what the profile lacks for this question, ")
                     .append("answered what they could, and chose to have the topic written anyway. Follow ")
                     .append("\"When the run carries a PROCEED block\" of the contract: do not write ")

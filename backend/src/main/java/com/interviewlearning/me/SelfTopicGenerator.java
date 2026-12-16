@@ -88,8 +88,24 @@ public class SelfTopicGenerator {
      * @param answerRefs the candidate's answers recorded for this question: always sent
      * @param replaceId  the existing topic to rebuild under the same id, or null
      */
-    public record Options(boolean proceed, List<String> refs, List<String> answerRefs, String replaceId) {
+    public record Options(boolean proceed, List<String> refs, List<String> answerRefs, String replaceId, Fit fit) {
         public static final Options PLAIN = new Options(false, List.of(), List.of(), null);
+
+        public Options(boolean proceed, List<String> refs, List<String> answerRefs, String replaceId) {
+            this(proceed, refs, answerRefs, replaceId, null);
+        }
+    }
+
+    /**
+     * A "company fit" topic ({@code FitService}): the same run, private folder, rebuild and
+     * progress reset as any {@code me} topic, under its own contract and with the company's
+     * research and the agreed stories in the prompt.
+     *
+     * @param topicId the id the topic must be created under
+     * @param block   the prompt text between the metadata and the profile facts
+     */
+    public record Fit(String topicId, String block) {
+        static final String CONTRACT = "add-fit-topic.md";
     }
 
     /**
@@ -237,12 +253,12 @@ public class SelfTopicGenerator {
         AtomicReference<String> created = new AtomicReference<>();
         return generation.startJob(key(), provider, AiTask.GENERATE_TOPIC,
                 steps -> {
-                    String contract = Files.readString(
-                            repoPaths.promptsDir().resolve("add-self-topic.md"), StandardCharsets.UTF_8);
+                    String contract = Files.readString(repoPaths.promptsDir().resolve(
+                            options.fit() == null ? "add-self-topic.md" : Fit.CONTRACT), StandardCharsets.UTF_8);
                     String model = ai.modelFor(provider, AiTask.GENERATE_TOPIC);
                     List<SelfAnswers.Answer> recorded = answers.all();
                     Options settled = new Options(options.proceed(), options.refs(),
-                            SelfAnswers.refsFor(recorded, spec.question()), options.replaceId());
+                            SelfAnswers.refsFor(recorded, spec.question()), options.replaceId(), options.fit());
                     String id = run(spec, contract, provider, model, languages, allSections(recorded), steps,
                             // Read-only and on the cheap model: it only reads an outline.
                             prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT), settled);
@@ -420,7 +436,8 @@ public class SelfTopicGenerator {
 
         boolean ok = steps.ai(SelfTopicPrompts.topic(contract, spec, provider, model, languages,
                 existingTopics(), chosen,
-                new SelfTopicPrompts.Mode(options.proceed(), options.replaceId(), rebuildNotes)));
+                new SelfTopicPrompts.Mode(options.proceed(), options.replaceId(), rebuildNotes,
+                        options.fit() == null ? "" : options.fit().block())));
         // First of all: nothing of this run may stay where Git can see it.
         rescueMisplaced(publicBefore, steps);
 
@@ -449,6 +466,10 @@ public class SelfTopicGenerator {
         }
         String id = created.iterator().next();
         List<String> problems = problems(privateRoot.resolve(id), id);
+        if (options.fit() != null && !id.equals(options.fit().topicId())) {
+            // the case finds its lesson by this id; under another one it would be lost to it
+            problems.add("the topic must be created as " + options.fit().topicId());
+        }
         if (!problems.isEmpty()) {
             discard(added, missing);
             throw new IllegalStateException("The generated topic was discarded, it breaks the contract: "

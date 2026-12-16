@@ -945,3 +945,91 @@ export async function transcribeVoice(
   if (!res.ok) throw new Error(body?.error ?? `Transcription failed (${res.status})`);
   return { text: body?.text ?? '', timing: body?.timing ?? undefined };
 }
+
+// --- Company fit: a company's problems tied to the candidate's experience -----------------
+
+export interface FitMessage {
+  from: 'agent' | 'me';
+  text: string;
+  at: string;
+}
+
+export interface FitProblem {
+  id: string;
+  title: string;
+  detail: string;
+  evidence: string;
+  basis: 'STATED' | 'INFERRED';
+  kind: 'ROLE' | 'COMPANY';
+  /** The first pass's verdict; null until it has run. */
+  verdict: 'STRONG' | 'PARTIAL' | 'NONE' | null;
+  /** The story as it stands: proposed by the assistant, accepted by the candidate. */
+  story: string | null;
+  status: 'OPEN' | 'PROPOSED' | 'ACCEPTED' | 'NO_MATCH';
+  messages: FitMessage[];
+  /** The assistant is writing its reply. */
+  pending: boolean;
+  error: string | null;
+}
+
+export interface FitCase {
+  id: string;
+  vacancyId: number;
+  company: string;
+  role: string;
+  problems: FitProblem[];
+  mapping: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+  mappingError: string | null;
+  topicId: string;
+  updatedAt: string;
+}
+
+export interface FitCaseSummary {
+  id: string;
+  company: string;
+  role: string;
+  mapping: FitCase['mapping'];
+  problems: number;
+  accepted: number;
+  noMatch: number;
+  open: number;
+  topicId: string;
+  hasTopic: boolean;
+  updatedAt: string;
+}
+
+export interface FitCaseView {
+  case: FitCase;
+  hasTopic: boolean;
+}
+
+async function fitCall<T>(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<T> {
+  const res = await fetch(`/api/fit/cases${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const reason = await res
+      .json()
+      .then((b: { error?: string }) => b.error)
+      .catch(() => undefined);
+    throw new Error(reason || `Request failed (${res.status})`);
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+export const fetchFitCases = () => fitCall<FitCaseSummary[]>('', 'GET');
+export const fetchFitCase = (id: string) => fitCall<FitCaseView>(`/${id}`, 'GET');
+export const deleteFitCase = (id: string) => fitCall<void>(`/${id}`, 'DELETE');
+/** Runs the first pass again for the problems it left without a thread. */
+export const remapFitCase = (id: string, provider: string, uiLanguage: string) =>
+  fitCall<FitCaseView>(`/${id}/map`, 'POST', { provider, uiLanguage });
+/** The candidate's message; the reply arrives in the case (`pending` until then). */
+export const sayInFitCase = (id: string, problemId: string, text: string, provider: string, uiLanguage: string) =>
+  fitCall<FitCaseView>(`/${id}/problems/${problemId}/messages`, 'POST', { text, provider, uiLanguage });
+export const settleFitProblem = (id: string, problemId: string, how: 'accept' | 'no-match' | 'reopen') =>
+  fitCall<FitCaseView>(`/${id}/problems/${problemId}/${how}`, 'POST');
+/** Generates the lesson, or rebuilds it when it exists; follow the task like any generation. */
+export const generateFitLesson = (id: string, provider: string, languages: string[]) =>
+  fitCall<GenTaskRef>(`/${id}/generate`, 'POST', { provider, languages });

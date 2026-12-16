@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.interviewlearning.me.FitCases;
+import com.interviewlearning.me.FitService;
+
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,10 +38,12 @@ public class VacancyController {
 
     private final VacancyRepository vacancies;
     private final TopicRepository topics;
+    private final FitService fit;
 
-    public VacancyController(VacancyRepository vacancies, TopicRepository topics) {
+    public VacancyController(VacancyRepository vacancies, TopicRepository topics, FitService fit) {
         this.vacancies = vacancies;
         this.topics = topics;
+        this.fit = fit;
     }
 
     public record SyncRequest(List<Vacancy> vacancies) {
@@ -75,8 +82,32 @@ public class VacancyController {
             return List.of();
         }
         List<TopicSummary> all = topics.listTopics();
-        return stored.stream().map(v -> new VacancyDto(v.id(), v.company(),
-                CompanyTopicGenerator.companyKey(v.company()), v.title(), Boolean.TRUE.equals(v.active()),
-                CompanyTopicGenerator.topicOf(v.company(), all).orElse(null), v.items())).toList();
+        // company key -> the company's fit lesson, once it is generated
+        Map<String, String> fitTopics = new HashMap<>();
+        for (FitCases.Case fitCase : fit.all()) {
+            if (fit.hasTopic(fitCase)) {
+                fitTopics.put(CompanyTopicGenerator.companyKey(fitCase.company), fitCase.topicId);
+            }
+        }
+        return stored.stream().map(v -> {
+            String key = CompanyTopicGenerator.companyKey(v.company());
+            return new VacancyDto(v.id(), v.company(), key, v.title(), Boolean.TRUE.equals(v.active()),
+                    CompanyTopicGenerator.topicOf(v.company(), all).orElse(null),
+                    withFitLesson(v.items(), fitTopics.get(key)));
+        }).toList();
+    }
+
+    /**
+     * The vacancy's items plus its company's fit lesson: that lesson is made here, from a case
+     * the Job Search App ordered, so that app's sync does not know its id — and without the link
+     * the company filter would hide the one lesson written for that company.
+     */
+    static List<Item> withFitLesson(List<Item> items, String fitTopicId) {
+        if (fitTopicId == null || items.stream().anyMatch(i -> fitTopicId.equals(i.ref()))) {
+            return items;
+        }
+        List<Item> with = new ArrayList<>(items);
+        with.add(new Item(fitTopicId, "Company fit: your experience against this company's main problems", null));
+        return with;
     }
 }

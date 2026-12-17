@@ -369,6 +369,21 @@ last before an interview there.
   `RUNNING` mapping into `FAILED` and clears every `pending`
   (`FitCases.recoverInterrupted`): a run of a gone JVM never finishes, and
   both flags lock the thread and the lesson until they are cleared.
+- **The code of the candidate's tasks** is read by the first pass and the
+  replies, so the assistant looks up how a system worked instead of asking.
+  `work-tasks.md` lists under a task each repository it touched with the task's
+  last commit there (`` - `<path>` @ <full hash> ``, written by the vault export
+  from the Job Search App's `work_task_commit`). `me/TaskCode` takes that commit
+  out of git (`git archive`; the path is often an archived repository's history
+  with no working tree) into a temp folder, without files named like secrets,
+  at most `MAX_REPOS` per run with the thread's own tasks first, and deletes it
+  after the run. `AiCliService.runForResult(..., readDir)` gives Claude that
+  folder with Read/Glob/Grep only and the writing, shell and web tools denied by
+  name (the user's settings may allow some). The prompt (`FitPrompts.appendCode`)
+  says code tells HOW, never who did which part, and asks the assistant to name
+  what it read so the candidate can confirm it. Such a run narrates between tool
+  calls, so the reply parser takes the last JSON object holding its field.
+  Only these runs read code; the lesson's generation does not.
 - **An accepted story becomes a profile fact**: it is saved through
   `SelfAnswers` under the case's question, so the lesson's generation and every
   later `me` topic read it as an `A` section. What the candidate only said in a

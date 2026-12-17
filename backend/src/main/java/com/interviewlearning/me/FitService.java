@@ -19,6 +19,9 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.function.Function;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -225,12 +228,14 @@ public class FitService {
                     provider, null, PrivateDomains.ME, null);
             List<Section> chosen = pick(spec, all, prompt -> ai.runForResult(provider, prompt, AiTask.ASSISTANT));
             Set<String> ids = todo.stream().map(p -> p.id).collect(Collectors.toSet());
-            FitPrompts.Mapping mapping = FitPrompts.parseMapping(ai.runForResult(provider,
-                    FitPrompts.mapper(snapshot, todo, chosen, all, uiLanguage, false), AiTask.DISCUSS), ids, known);
+            List<Section> first = chosen;
+            FitPrompts.Mapping mapping = FitPrompts.parseMapping(ask(provider, chosen, List.of(),
+                    code -> FitPrompts.mapper(snapshot, todo, first, all, uiLanguage, false, code)), ids, known);
             if (mapping.readable() && !mapping.need().isEmpty()) {
                 chosen = with(all, chosen, mapping.need());
-                mapping = FitPrompts.parseMapping(ai.runForResult(provider,
-                        FitPrompts.mapper(snapshot, todo, chosen, all, uiLanguage, true), AiTask.DISCUSS), ids, known);
+                List<Section> second = chosen;
+                mapping = FitPrompts.parseMapping(ask(provider, chosen, mapping.need(),
+                        code -> FitPrompts.mapper(snapshot, todo, second, all, uiLanguage, true, code)), ids, known);
             }
             if (!mapping.readable() || mapping.problems().isEmpty()) {
                 throw new IllegalStateException("The assistant's reply could not be read.");
@@ -306,12 +311,21 @@ public class FitService {
             List<Section> all = allSections();
             Set<String> known = all.stream().map(Section::ref).collect(Collectors.toSet());
             List<Section> chosen = sectionsFor(snapshot, problem, all, provider);
-            FitPrompts.Reply reply = FitPrompts.parseReply(ai.runForResult(provider,
-                    FitPrompts.discussion(snapshot, problem, chosen, all, uiLanguage, false), AiTask.DISCUSS), known);
+            // the code of the tasks this thread is about comes first: the story's, then those just named
+            List<String> focus = new ArrayList<>(problem.refs);
+            String last = problem.messages.isEmpty() ? "" : problem.messages.get(problem.messages.size() - 1).text;
+            SelfTopicPrompts.named(new TopicGenSpec(last, null, null, null, null, null, provider, null,
+                    PrivateDomains.ME, null), all).forEach(s -> focus.add(0, s.ref()));
+            List<Section> first = chosen;
+            FitPrompts.Reply reply = FitPrompts.parseReply(ask(provider, chosen, focus,
+                    code -> FitPrompts.discussion(snapshot, problem, first, all, uiLanguage, false, code)), known);
             if (reply.readable() && !reply.need().isEmpty()) {
                 chosen = with(all, chosen, reply.need());
-                reply = FitPrompts.parseReply(ai.runForResult(provider,
-                        FitPrompts.discussion(snapshot, problem, chosen, all, uiLanguage, true), AiTask.DISCUSS), known);
+                List<Section> second = chosen;
+                List<String> wanted = new ArrayList<>(reply.need());
+                wanted.addAll(focus);
+                reply = FitPrompts.parseReply(ask(provider, chosen, wanted,
+                        code -> FitPrompts.discussion(snapshot, problem, second, all, uiLanguage, true, code)), known);
             }
             if (!reply.readable() || reply.reply().isEmpty()) {
                 throw new IllegalStateException("The assistant's reply could not be read. Send the message again.");
@@ -483,6 +497,29 @@ public class FitService {
             log.warn("Profile section picker failed for a fit case: {}", e.getMessage());
             return SelfTopicPrompts.fallback(sections, named);
         }
+    }
+
+    /**
+     * One strong read-only run that may read the code of the chosen work tasks: their repositories
+     * are taken out of git for the run ({@link TaskCode}) and deleted after it. The tasks in
+     * {@code focus} get their code first, since only {@link TaskCode#MAX_REPOS} fit.
+     */
+    private String ask(String provider, List<Section> chosen, List<String> focus,
+                       Function<Map<Section, List<Path>>, String> prompt) {
+        try (TaskCode.Snapshot code = TaskCode.take(codeOrder(chosen, focus), TaskCode.MAX_REPOS)) {
+            return ai.runForResult(provider, prompt.apply(code.dirs()), AiTask.DISCUSS, code.readable());
+        }
+    }
+
+    /** The work tasks among {@code chosen}: those in {@code focus} first, in its order, then the rest. */
+    static List<Section> codeOrder(List<Section> chosen, List<String> focus) {
+        List<Section> tasks = chosen.stream().filter(ProfileSnapshot::isWorkTask).toList();
+        List<Section> ordered = new ArrayList<>();
+        for (String ref : focus) {
+            tasks.stream().filter(s -> s.ref().equals(ref) && !ordered.contains(s)).findFirst().ifPresent(ordered::add);
+        }
+        tasks.stream().filter(s -> !ordered.contains(s)).forEach(ordered::add);
+        return ordered;
     }
 
     /** {@code chosen} plus the sections with {@code refs}, in profile order. */

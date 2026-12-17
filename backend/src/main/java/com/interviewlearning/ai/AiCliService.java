@@ -246,7 +246,20 @@ public class AiCliService {
      * file-writing workflows where the important output is written to disk.
      */
     public String runForResult(String providerId, String prompt, AiTask task) {
-        Invocation invocation = invocation(config(providerId), task, prompt);
+        return runForResult(providerId, prompt, task, null);
+    }
+
+    /**
+     * {@link #runForResult(String, String, AiTask)} for a read-only task that may also read
+     * {@code readDir}, a folder outside the repository (the code of the candidate's work tasks).
+     * Claude gets it as an added directory with the read tools only; Codex's read-only sandbox
+     * reads the disk anyway; the prompt names the folder for both.
+     */
+    public String runForResult(String providerId, String prompt, AiTask task, Path readDir) {
+        if (readDir != null && task.writesFiles()) {
+            throw new IllegalArgumentException("A folder to read is for read-only tasks only.");
+        }
+        Invocation invocation = invocation(config(providerId), task, prompt, readDir);
         StringBuilder out = new StringBuilder();
         runProcess(invocation, prompt, new CollectingSink(out));
         return out.toString();
@@ -300,19 +313,23 @@ public class AiCliService {
     }
 
     private Invocation invocation(ProviderConfig cfg, AiTask task, String prompt) {
+        return invocation(cfg, task, prompt, null);
+    }
+
+    private Invocation invocation(ProviderConfig cfg, AiTask task, String prompt, Path readDir) {
         ResolvedCommand resolved = resolve(cfg);
         if (!resolved.available()) {
             throw new RuntimeException(cfg.label() + " CLI is not available: " + resolved.error());
         }
         String model = configuredModel(cfg, task);
         return switch (cfg.kind()) {
-            case CLAUDE -> claudeInvocation(cfg, resolved.command(), task, model);
+            case CLAUDE -> claudeInvocation(cfg, resolved.command(), task, model, readDir);
             case CODEX -> codexInvocation(cfg, resolved.command(), task, model);
             case KIMI -> kimiInvocation(cfg, resolved.command(), task, model, prompt);
         };
     }
 
-    private Invocation claudeInvocation(ProviderConfig cfg, String command, AiTask task, String model) {
+    private Invocation claudeInvocation(ProviderConfig cfg, String command, AiTask task, String model, Path readDir) {
         List<String> cmd = new ArrayList<>();
         cmd.add(command);
         cmd.add("-p");
@@ -324,11 +341,26 @@ public class AiCliService {
             cmd.add("--permission-mode");
             cmd.add(cfg.claudePermissionMode());
         }
+        cmd.addAll(claudeReadAccess(readDir));
         if (model != null && !model.isBlank()) {
             cmd.add("--model");
             cmd.add(model);
         }
         return new Invocation(cfg, cmd, null, StreamFormat.CLAUDE_JSON, model);
+    }
+
+    /**
+     * The flags that let a read-only Claude run read {@code readDir}: the folder added, the read
+     * tools allowed, and everything that writes, runs or reaches out denied by name — the user's own
+     * settings may allow some of those, and the folder holds code from outside.
+     */
+    public static List<String> claudeReadAccess(Path readDir) {
+        if (readDir == null) {
+            return List.of();
+        }
+        return List.of("--add-dir", readDir.toString(),
+                "--allowedTools", "Read,Glob,Grep",
+                "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task");
     }
 
     private Invocation codexInvocation(ProviderConfig cfg, String command, AiTask task, String model) {

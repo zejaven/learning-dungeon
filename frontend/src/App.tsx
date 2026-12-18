@@ -14,6 +14,7 @@ import { CheatsScreen } from './screens/CheatsScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { WorkspaceScreen } from './screens/WorkspaceScreen';
+import { startPresence } from './shell/presence';
 import { UpdatingOverlay } from './shell/UpdatingOverlay';
 
 export function App() {
@@ -54,6 +55,8 @@ export function App() {
     startUsagePolling();
     // Poll app self-update status for the settings gear badge (idempotent).
     startSystemPolling();
+    // Tell the owner's voice assistant this tab is open and whether its voice input records (idempotent).
+    startPresence();
     // Load the user's saved generation styles into the dropdown.
     loadStyles();
     // Detect available AI CLIs and choose a provider before AI actions run.

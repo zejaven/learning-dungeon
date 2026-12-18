@@ -7,6 +7,7 @@ import {
   type VoiceStatus,
 } from '@app/engine/api';
 import { ui, useLang, type Lang } from '@app/i18n';
+import { reportRecording } from './presence';
 
 /** Long enough for any spoken answer; a forgotten recording stops by itself. */
 const MAX_SECONDS = 10 * 60;
@@ -58,6 +59,14 @@ export function VoiceInputButton({
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | null>(null);
   const startedAt = useRef(0);
+  /** This button told presence it is recording, and has not yet said it stopped. */
+  const reported = useRef(false);
+
+  function reportStopped() {
+    if (!reported.current) return;
+    reported.current = false;
+    reportRecording(false);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -75,6 +84,7 @@ export function VoiceInputButton({
   const canRecord = typeof window !== 'undefined' && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
 
   function stopTracks() {
+    reportStopped();
     if (timer.current != null) window.clearInterval(timer.current);
     timer.current = null;
     const r = recorder.current;
@@ -107,6 +117,8 @@ export function VoiceInputButton({
     };
     recorder.current = r;
     r.start();
+    reported.current = true;
+    reportRecording(true);
     warmupVoice(heard);
     startedAt.current = Date.now();
     setSeconds(0);
@@ -119,6 +131,7 @@ export function VoiceInputButton({
   }
 
   function stop() {
+    reportStopped();
     if (timer.current != null) window.clearInterval(timer.current);
     timer.current = null;
     const r = recorder.current;

@@ -954,6 +954,16 @@ If a command cannot be run, say exactly why and what remains unverified.
     written by `launcher/remote.ps1` into a managed block. The policy is a pure
     function (`RemoteAccessFilter.decide`) pinned by `RemoteAccessFilterTest` —
     change the tests deliberately, never to make a new case pass.
+- The `presence` package (`presence/StudyPresence`, `api/PresenceController`)
+  tells the owner's voice assistant, Jarvis (`C:\Develop\jarvis`), what the app
+  is doing: a tab open, in front, and whether `VoiceInputButton` is recording.
+  Jarvis hears the room, and words spoken to this app's voice input are not for
+  it. Every tab posts `POST /api/presence` on each change and every 2 s
+  (`frontend/src/shell/presence.ts`; best-effort, never queued offline); a tab
+  silent for 6 s is gone. `GET /api/presence` answers loopback callers only:
+  the Jarvis agent on this PC (`jarvis_sidecar/device_agent.py`, `StudyProbe`)
+  reads it every 0.5 s. Nothing is stored. Keep the JSON field names stable;
+  the agent reads `open`, `visible`, `recording`, `view` and `tabs`.
 
 ## visual-runtime Rules
 

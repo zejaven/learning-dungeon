@@ -216,7 +216,7 @@ public class RemoteAccessFilter extends OncePerRequestFilter {
      * {@code InetAddress.getByName}: that resolves hostnames, and this string can
      * come from a request header.
      */
-    static boolean isLoopback(String addr) {
+    public static boolean isLoopback(String addr) {
         if (addr == null) return false;
         String a = addr.trim();
         if (a.startsWith("[") && a.endsWith("]")) a = a.substring(1, a.length() - 1);

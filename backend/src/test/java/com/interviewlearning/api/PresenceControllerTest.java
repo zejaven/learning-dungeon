@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PresenceControllerTest {
@@ -40,8 +39,10 @@ class PresenceControllerTest {
 
     @Test
     void hostNamesAreNotResolved() {
-        assertFalse(PresenceController.isLoopback("localhost"));
-        assertFalse(PresenceController.isLoopback(null));
-        assertTrue(PresenceController.isLoopback("127.0.0.1"));
+        // "dead" and "cafe" are hex digits only: a loose literal check once let such names reach DNS.
+        for (String name : new String[]{"localhost", "dead", "cafe", ""}) {
+            assertEquals(403, controller.snapshot(from(name)).getStatusCode().value(), name);
+        }
+        assertEquals(200, controller.snapshot(from("::ffff:127.0.0.1")).getStatusCode().value());
     }
 }

@@ -25,13 +25,28 @@ function state(closed = false) {
   });
 }
 
+/** A report still on its way; aborted by the next one. */
+let inFlight: AbortController | null = null;
+
 function send() {
+  // An unreachable host (the phone with the PC asleep) swallows requests rather than
+  // refusing them: without this a heartbeat would pile up a stalled request every 2 s.
+  // Only the newest state matters, so the next report replaces the one still pending.
+  inFlight?.abort();
+  const ctl = new AbortController();
+  inFlight = ctl;
+  const timeout = window.setTimeout(() => ctl.abort(), HEARTBEAT_MS);
   void fetch('/api/presence', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: state(),
-    keepalive: true,
-  }).catch(() => {});
+    signal: ctl.signal,
+  })
+    .catch(() => {})
+    .finally(() => {
+      window.clearTimeout(timeout);
+      if (inFlight === ctl) inFlight = null;
+    });
 }
 
 /** Starts reporting this tab. Idempotent. */

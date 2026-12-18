@@ -1,6 +1,7 @@
 package com.interviewlearning.api;
 
 import com.interviewlearning.presence.StudyPresence;
+import com.interviewlearning.remote.RemoteAccessFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,9 +10,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 
 /**
  * Study presence for the owner's voice assistant (see {@link StudyPresence}).
@@ -48,20 +46,10 @@ public class PresenceController {
 
     @GetMapping
     public ResponseEntity<StudyPresence.Snapshot> snapshot(HttpServletRequest request) {
-        if (!isLoopback(request.getRemoteAddr())) {
+        // The same literal-only test as the remote filter: never resolves a name.
+        if (!RemoteAccessFilter.isLoopback(request.getRemoteAddr())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         return ResponseEntity.ok(presence.snapshot());
-    }
-
-    static boolean isLoopback(String address) {
-        if (address == null || address.isBlank()) return false;
-        try {
-            // A literal address only: getByName on a host name would resolve it.
-            if (!address.matches("[0-9.]+|[0-9a-fA-F:.%]+")) return false;
-            return InetAddress.getByName(address).isLoopbackAddress();
-        } catch (UnknownHostException e) {
-            return false;
-        }
     }
 }
